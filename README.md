@@ -19,6 +19,9 @@ Node 20 or newer, nothing to install.
 | `GITHUB_TOKEN_FILE` | A file that holds the token, instead of `GITHUB_TOKEN`. |
 | `SITE` | The site's own address, for links in previews. It may have a path, like `https://example.com/pixel-year`. Without it the address of each request is used. |
 | `HIDDEN` | Names that asked not to be shown, with commas between them. They are not looked up at all. |
+| `DATA_DIR` | The folder for the comments, one that is still there after an update. RAST sets it by itself. Without it there are no comments. |
+| `COMMENTS` | `off` takes the comments and their button away. |
+| `COMMENTS_PER_HOUR` | Comments everyone together can write in an hour, `200` unless set. |
 | `SAMPLE` | The name on the "See ...'s" button. `Enricko` unless set. |
 | `YEAR` | `2026` unless set. |
 | `NAMES_PER_HOUR` | New names everyone together can look up in an hour, `400` unless set. |
@@ -49,17 +52,28 @@ A fact that can't be had leaves its screen out. In a very busy year commit times
 
 ## Whose numbers they are
 
-Anyone can type anyone's name, so the site shows only what GitHub shows everyone, and less: no real name, bio, place, email or commit message. The profile photo is fetched by the server and shown only as a drawing of 96 x 96 pixels in at most 22 colors; the photo itself and its address are never sent to visitors. Private repositories are dropped twice. People's pages ask search engines to stay away, looked-up names are not logged, and years are forgotten after 6 hours. To take someone off, add the name to `HIDDEN`.
+Anyone can type anyone's name, so the site shows only what GitHub shows everyone, and less: no real name, bio, place, email or commit message. The profile photo is fetched by the server and shown only as a drawing of 192 x 192 pixels in at most 48 colors; the photo itself and its address are never sent to visitors. Private repositories are dropped twice. People's pages ask search engines to stay away, looked-up names are not logged, and years are forgotten after 6 hours. To take someone off, add the name to `HIDDEN`.
 
 A lookup takes 2 to 9 requests to GitHub, and one for the photo, which goes without the token. One visitor can ask for 30 new names in 10 minutes.
 
 ## Share and download
 
-The last page has buttons for X, Facebook, WhatsApp and LinkedIn, which take a link. Instagram takes none from a page, so a phone hands it the picture and a computer saves it.
+**Share** on the last page opens a menu with X, Facebook, WhatsApp and LinkedIn, which take a link. Instagram takes none from a page, so a phone hands it the picture and a computer saves it.
 
 **Download**, there and on every screen, saves any part as a PNG or the whole story as an MP4 with its music, portrait or landscape. The visitor's own browser makes the video (`public/js/video.js`, `public/js/mp4.js`), so the server has no work with it and nothing is uploaded. That needs a browser with WebCodecs, such as Chrome, Edge or Safari; without one the page says so. Every picture and video has the site's address in the bottom right corner.
 
 The support buttons on the first and the last page, and the one for a star on GitHub, are in `public/js/links.js`.
+
+## Comments
+
+**Comments** on the last page opens one wall for the whole site. A comment stands under the name that was looked up, so whoever has octocat's year open writes as octocat. There is no sign-in, so **names are not checked**.
+
+A comment is at most 140 characters that the pixel font has (no emoji), has no links, and needs a name that is on GitHub. Each name can write two (`EACH` in `public/js/remarks.js`), and a visitor five in ten minutes under any names. Taking one away gives its name the place back. Kept are the name, the words and the time, in `comments.jsonl` in `DATA_DIR`; nothing about the visitor. Names in `HIDDEN` can't be used, and what was written under them is no longer shown.
+
+To read them all, or take some away at once:
+
+    node tools/comments.mjs <data folder>
+    node tools/comments.mjs <data folder> remove <id>
 
 ## The song
 

@@ -3,6 +3,7 @@
 
 import { BIG, BODY, Canvas, GIANT, HUGE, MINI, bayer, capHeight, fit, hex, mix, plain, random, tone, width, wrap } from './canvas.js';
 import { UP } from './catfox.js';
+import { lay } from './fine.js';
 import { PORTRAIT } from './portrait.js';
 import { CUP, METAL } from './trophies.js';
 import { SKIES, cloud, cone, fireworks, joglo, lantern, moon, paddies, palm, plume, ridge, sky, starfield, trees, twinkle, volcano } from './scenery.js';
@@ -707,10 +708,11 @@ function cups(s) {
 }
 
 // --------------------------------------------------------------- the card ---
-/** The profile photo in pixels, its top left at (x, y), as many rows as there is room for. */
-export function photo(c, x, y, { rows, colors }, room = rows.length) {
-  const from = Math.round((rows.length - Math.min(room, rows.length)) * 0.1); // what is cut comes off the foot, hardly off the hair
-  return c.sprite(x, y, rows.slice(from, from + room), colors);
+const PHOTOS = new WeakMap();
+/** The profile photo with its top left at (x, y): always all of it, and finer than what is around it. */
+export function photo(c, x, y, face, side) {
+  if (!PHOTOS.has(face)) PHOTOS.set(face, new Canvas(face.rows.length, face.rows.length).sprite(0, 0, face.rows, face.colors));
+  return lay(c, x, y, side, side, PHOTOS.get(face));
 }
 
 /** The year on one card: what gets shared. Sized to the box it is given. */
@@ -720,11 +722,12 @@ export function card(c, s, x, y, w, h, t = 99, url = '') {
   c.rrect(x - 2, y - 2, w + 4, h + 6, '#120b2b', 3).rrect(x - 1, y - 1, w + 2, h + 2, '#ffd98a', 3).rrect(x, y, w, h, '#241a4f', 2);
   for (let i = x + 4; i < x + w - 4; i += 4) c.rect(i, y + 2, 2, 1, '#5a4590').rect(i, y + h - 3, 2, 1, '#5a4590');
   for (let j = y + 4; j < y + h - 4; j += 4) c.rect(x + 2, j, 1, 2, '#5a4590').rect(x + w - 3, j, 1, 2, '#5a4590');
-  // the picture gets what the words leave over
-  const nf = width(f.user, BIG) <= (wide ? w - 2 * p - 110 : w - 2 * p - 8) ? BIG : BODY, words = (r) => 5 + (nf === BIG ? 20 : 13) + 39 + r * 22 + 27;
+  // the picture gets what the words leave over; a wide card's is as wide as the photo in it
+  const high = h - 2 * p, beside = f.face ? Math.max(48, Math.min(96, high - 36)) : 96;
+  const nf = width(f.user, BIG) <= (wide ? w - 2 * p - beside - 14 : w - 2 * p - 8) ? BIG : BODY, words = (r) => 5 + (nf === BIG ? 20 : 13) + 39 + r * 22 + 27;
   let rows = 2;
   while (rows > 0 && h - 2 * p - words(rows) < 52) rows--;
-  const pw = wide ? 96 : w - 2 * p, ph = wide ? h - 2 * p : Math.max(40, Math.min(96, h - 2 * p - words(rows)));
+  const pw = wide ? beside : w - 2 * p, ph = wide ? high : Math.max(40, Math.min(96, h - 2 * p - words(rows)));
   const v = new Canvas(pw, ph);
   sky(v, SKIES.dusk, ph);
   if (wide) { if (ph > 110) fireworks(v, 41.2, { y: 0, h: ph * 0.3, every: 1.1, seed: 4, size: 0.7 }); } else {
@@ -733,20 +736,21 @@ export function card(c, s, x, y, w, h, t = 99, url = '') {
   }
   const px = x + p, py = y + p;
   if (f.face && wide) { // the photo stands at the foot, and the cat and fox sits on its frame
-    const rows = Math.min(96, ph - 36), top = ph - rows;
-    photo(v, 0, top, f.face, rows);
+    const top = ph - pw;
+    photo(v, 0, top, f.face, pw);
     v.rect(0, top - 3, pw, 1, INK).rect(0, top - 2, pw, 1, '#ffd98a').rect(0, top - 1, pw, 1, INK);
     sitting(v, pw * 0.62, top - 2, s.coat.small, t);
   } else if (f.face) { // or side by side
     photo(v, 0, 0, f.face, ph);
-    v.rect(96, 0, 1, ph, INK).rect(97, 0, 1, ph, '#ffd98a').rect(98, 0, 1, ph, INK);
-    sitting(v, 98 + (pw - 98) * 0.42, ph - 1, s.coat.small, t);
+    v.rect(ph, 0, 1, ph, INK).rect(ph + 1, 0, 1, ph, '#ffd98a').rect(ph + 2, 0, 1, ph, INK);
+    sitting(v, ph + 2 + (pw - ph - 2) * 0.42, ph - 1, s.coat.small, t);
   } else {
     v.sprite(wide ? 0 : Math.round(pw / 2 - 40), wide ? Math.max(-7, ph - 96) : -5, PORTRAIT, { ...s.coat.portrait, '.': undefined });
     v.cat = [0, 0, pw, ph];
   }
   c.cat = [v.cat[0] + px, v.cat[1] + py, v.cat[2], v.cat[3]];
   c.rect(px - 1, py - 1, pw + 2, ph + 2, '#120b2b').paste(v, px, py);
+  if (v.fine) c.fine = { ...v.fine, x: v.fine.x + px, y: v.fine.y + py };
   // words
   const lx = wide ? px + pw + 9 : x + p + 1, rw = wide ? x + w - p - 3 - lx : w - 2 * p - 2;
   let yy = wide ? py + 1 : py + ph + 5;
@@ -805,7 +809,7 @@ function finale(s) {
 export function cardBox(s) {
   const room = s.h - s.top - s.bottom;
   if (s.w > 300) { const h = Math.min(152, room - 4), w = Math.min(312, s.w - 40); return [Math.round(s.w / 2 - w / 2), Math.round(s.top + (room - h) / 2), w, h]; }
-  const w = Math.min(176, s.w - 10), h = Math.min(224, room - 4);
+  const w = Math.min(176, s.w - 10), h = Math.min(s.f.face ? 243 : 224, room - 4); // a photo of 96 rows needs the more
   return [Math.round(s.w / 2 - w / 2), Math.round(s.top + (room - h) / 2), w, h];
 }
 

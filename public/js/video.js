@@ -2,6 +2,7 @@
 // sent anywhere, and the server has no work with it.
 
 import { Canvas } from './canvas.js';
+import { overlay } from './fine.js';
 import { mp4 } from './mp4.js';
 import { scoring } from './song.js';
 
@@ -57,12 +58,12 @@ export async function record(film, { progress = () => {}, stopped = () => false 
   pictures.configure(way.video);
   const c = new Canvas(film.w, film.h), small = document.createElement('canvas'), big = document.createElement('canvas'), image = new ImageData(new Uint8ClampedArray(c.px.buffer), film.w, film.h);
   small.width = film.w; small.height = film.h; big.width = width; big.height = height;
-  const from = small.getContext('2d'), to = big.getContext('2d', { alpha: false }), n = Math.round(film.secs * FPS);
+  const from = small.getContext('2d'), to = big.getContext('2d', { alpha: false }), n = Math.round(film.secs * FPS), finer = overlay();
   to.imageSmoothingEnabled = false;
   try {
     for (let i = 0; i < n; i++) {
       film.paint(c, i / FPS);
-      from.putImageData(image, 0, 0); to.drawImage(small, 0, 0, width, height);
+      from.putImageData(image, 0, 0); to.drawImage(small, 0, 0, width, height); finer(to, c, film.scale);
       const frame = new VideoFrame(big, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
       pictures.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); frame.close();
       progress((i + 1) / n, c);

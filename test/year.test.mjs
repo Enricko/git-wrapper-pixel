@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,9 +11,12 @@ import { facts, levels, sentence } from '../public/js/facts.js';
 import { SIZES, film, picture, stage } from '../public/js/pictures.js';
 import { LANTERNS, lanternSpots, screens } from '../public/js/scenes.js';
 import { Canvas, width } from '../public/js/canvas.js';
-import { PLACES, button, homeLayout, homeScreen, insets, measure, sheetLayout, sheetScreen, shrink, storyLayout, toast } from '../public/js/ui.js';
+import { PLACES, button, homeLayout, homeScreen, insets, measure, menuLayout, menuScreen, pagesOf, sheetLayout, sheetScreen, shrink, storyLayout, toast, wallLayout, wallScreen } from '../public/js/ui.js';
+import { Comments } from '../lib/comments.mjs';
+import { EACH, MOST, ago, broken, clean } from '../public/js/remarks.js';
 import { OUTSIDE, STAR, SUPPORT } from '../public/js/links.js';
 import { mp4 } from '../public/js/mp4.js';
+import { enlarged, lay, patch, resized } from '../public/js/fine.js';
 import { hoursOf, lookUp } from '../lib/github.mjs';
 import { Queue, Store, Turnstile } from '../lib/store.mjs';
 import { decode } from '../lib/photo.mjs';
@@ -151,18 +155,18 @@ test('photos are read as they are: JPEG and PNG, and nothing else', () => {
   for (const odd of [later, huge, JPEG.subarray(0, 60), png(c).subarray(0, 50), Buffer.from('GIF89a'), Buffer.from('<svg/>'), Buffer.alloc(0)]) assert.throws(() => decode(odd));
 });
 
-test('a face is 96 x 96 in a few colors, whatever the photo', () => {
+test('a face is 192 x 192 in a few dozen colors, whatever the photo', () => {
   for (const [w, h] of [[192, 192], [40, 40], [300, 90], [1, 1]]) {
     const f = drawn({ w, h, rgb: Uint8Array.from({ length: w * h * 3 }, (_, i) => (i * i * 7) & 255) }), used = new Set(f.rows.join(''));
-    assert.equal(f.rows.length, 96); assert.ok(f.rows.every((r) => r.length === 96));
-    assert.ok(Object.keys(f.colors).length <= 22); assert.ok([...used].every((l) => /^#[0-9a-f]{6}$/.test(f.colors[l])));
+    assert.equal(f.rows.length, 192); assert.ok(f.rows.every((r) => r.length === 192));
+    assert.ok(Object.keys(f.colors).length <= 48); assert.ok([...used].every((l) => /^#[0-9a-f]{6}$/.test(f.colors[l])));
   }
 });
 
 test('the photo comes from GitHub alone, without the token, and only its drawing goes out', async () => {
   const { fetch, photos } = github({ ann: { login: 'ann', days: flat({ 3: 2 }), photo: JPEG }, bob: { login: 'bob', days: flat({ 3: 2 }) }, eve: { login: 'eve', days: flat({ 3: 2 }), photo: JPEG, photoAt: 'https://avatars.githubusercontent.com.evil.example/u/eve?s=192' }, odd: { login: 'odd', days: flat({ 3: 2 }), photo: Buffer.from('not a photo') } });
   const ann = await lookUp('ann', 2026, { token: 'sekrit-token', fetch });
-  assert.equal(ann.face.rows.length, 96);
+  assert.equal(ann.face.rows.length, 192);
   assert.equal(photos.length, 1); assert.ok(!JSON.stringify(photos).toLowerCase().includes('authorization')); assert.ok(!JSON.stringify(photos).includes('sekrit'));
   assert.ok(!/avatars|https?:/.test(JSON.stringify(ann)));
   for (const who of ['bob', 'eve', 'odd']) { const y = await lookUp(who, 2026, { token, fetch }); assert.equal(y.face, null); assert.equal(y.total, 2); }
@@ -217,15 +221,23 @@ test('controls stay on the screen, clear of each other, big enough to tap, and a
   const s = (m) => stage(facts({ year: 2026, ...PEOPLE.photo }), m.w, m.h, 20, 20);
   for (const [w, h, d] of SCREENS) {
     const m = measure(w, h, d), L = homeLayout(m.w, m.h), c = new Canvas(m.w, m.h), small = new Canvas(90, 160), tall = sheetLayout(m.w, m.h), busy = sheetLayout(m.w, m.h, { busy: true });
-    const sets = [[L.field, L.go, L.sample, ...L.support], storyLayout(m.w, m.h, false), storyLayout(m.w, m.h, true), tall.items, busy.items];
+    const sets = [[L.field, L.go, L.sample, ...L.support], storyLayout(m.w, m.h, false), storyLayout(m.w, m.h, true), tall.items, busy.items], share = (set) => set.find((b) => b.id === 'share').box;
+    const talky = storyLayout(m.w, m.h, true, { comments: 1200 }), menu = menuLayout(m.w, m.h, share(talky), { more: true }), few = menuLayout(m.w, m.h, share(sets[2])), wall = wallLayout(m.w, m.h, { pages: 3 });
+    sets.push(talky, menu.items, few.items, [...wall.items, { id: 'line', box: wall.field }, { id: 'list', box: wall.list }]);
     for (const set of sets) {
       for (const { id, box: [x, y, bw, bh] } of set) assert.ok(x >= 0 && y >= 0 && x + bw <= m.w && y + bh <= m.h && bh * m.css >= 20, `${w}x${h}: ${id} ${[x, y, bw, bh]}`);
       for (const [i, a] of set.entries()) for (const b of set.slice(i + 1)) assert.ok(a.box[0] + a.box[2] <= b.box[0] || b.box[0] + b.box[2] <= a.box[0] || a.box[1] + a.box[3] <= b.box[1] || b.box[1] + b.box[3] <= a.box[1], `${w}x${h}: ${a.id} on ${b.id}`);
     }
-    for (const id of [...PLACES.map((p) => p.id), ...OUTSIDE.map((p) => p.id), 'get', 'share', 'again', 'new']) assert.ok(sets[2].some((b) => b.id === id), `${id} is on the last page`);
+    for (const id of [...OUTSIDE.map((p) => p.id), 'get', 'share', 'again', 'new']) assert.ok(sets[2].some((b) => b.id === id), `${id} is on the last page`);
+    assert.ok(!sets[2].some((b) => b.id === 'talk') && talky.some((b) => b.id === 'talk')); assert.deepEqual(few.items.map((b) => b.id), PLACES.map((p) => p.id)); assert.equal(menu.items.length, few.items.length + 1);
+    assert.ok(menu.box[0] >= 3 && menu.box[1] >= 2 && menu.box[0] + menu.box[2] <= m.w - 3 && menu.box[1] + menu.box[3] < share(talky)[1], `${w}x${h}: the menu is on the screen, above its button`);
+    assert.ok(wall.list[3] >= 80 && wall.box[1] >= 2 && wall.box[1] + wall.box[3] <= m.h, `${w}x${h}: ${wall.list}`);
     homeScreen(s(m), 2026)(c, 2, L, {}); for (const b of [...sets[1], ...sets[2], ...L.support]) for (const how of [{}, { hot: true }, { focus: true, down: true }]) button(c, b, how);
     sheetScreen(c, tall, { small, part: 'Longest streak', count: '1 of 10' }); for (const b of tall.items) button(c, b); sheetScreen(c, busy, { small, busy: { done: 0.4 } }); toast(c, 'Picture saved.', 20, 1);
-    for (const b of [...sets[2], ...sets[3], ...L.support].filter((q) => q.text || !q.icon)) assert.ok(width(b.label) <= b.box[2] - (b.text ? 14 : 4), `${w}x${h}: no room for "${b.label}"`);
+    menuScreen(c, menu); for (const b of [...talky, ...menu.items]) button(c, b); const said = pagesOf(Array.from({ length: 9 }, (_, i) => ({ user: 'someone-with-a-long-name-of-39-letters-x', text: 'a word or two '.repeat(1 + (i % 9)).trim(), at: 0 })), wall.list);
+    for (const set of said) assert.ok(set.length && set.reduce((n, one) => n + one.high, -7) <= wall.list[3], `${w}x${h}: a page of comments fits`);
+    wallScreen(c, wall, { user: 'ann', text: 'x'.repeat(140), caret: 140, pages: said, total: 9 }); wallScreen(c, wall, { user: 'ann', state: 'No comments yet.' }); const done = wallLayout(m.w, m.h, { pages: 3, full: true }); wallScreen(c, done, { user: 'ann', full: true, pages: said, total: 9 }); assert.deepEqual(done.items.map((b) => b.id), ['newer', 'older', 'close']);
+    for (const b of [...sets[2], ...sets[3], ...talky, ...menu.items, ...wall.items, ...L.support].filter((q) => q.text || !q.icon)) assert.ok(width(b.label) <= b.box[2] - (b.text ? 14 : 4), `${w}x${h}: no room for "${b.label}"`);
     assert.ok(!c.px.includes(0)); const [vx, vy, vw, vh] = tall.view; assert.ok(vw >= 90 && vh >= 80 && vx >= 0 && vy + vh <= m.h);
   }
 });
@@ -246,6 +258,40 @@ test('the page has every link of its own as a real link', async () => {
   const text = String((await ask(site({}), '/')).body);
   for (const { id, url, label } of OUTSIDE) assert.ok(text.includes(`<a id="${id}" href="${url}" target="_blank" rel="noopener" hidden>${label}</a>`), id);
   assert.equal(STAR.url, 'https://github.com/Enricko/git-wrapper-pixel');
+});
+
+test('the card shows the whole photo, on every screen and in every picture', () => {
+  // a photo with a color of its own along each edge and in the middle
+  const colors = { A: '#0b0c0d', T: '#ff0101', B: '#01ff02', L: '#0203ff', R: '#fe04fd', M: '#05fdfc' }, want = [...'TBLRM'].map((l) => new Canvas(1, 1).rect(0, 0, 1, 1, colors[l]).px[0]);
+  const rows = Array.from({ length: 96 }, (_, y) => Array.from({ length: 96 }, (__, x) => (y < 5 ? 'T' : y > 90 ? 'B' : x < 5 ? 'L' : x > 90 ? 'R' : Math.hypot(x - 48, y - 48) < 6 ? 'M' : 'A')).join(''));
+  const f = facts({ year: 2026, ...PEOPLE.photo, face: { colors, rows } });
+  const whole = (c, what) => {
+    const at = want.map((p) => { const xs = [], ys = []; c.px.forEach((q, i) => { if (q === p) { xs.push(i % c.w); ys.push(Math.floor(i / c.w)); } }); return xs.length ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : null; });
+    assert.ok(at.every(Boolean), `${what}: part of the photo is missing, ${JSON.stringify(at)}`);
+    const wide = at[3][1] - at[2][0] + 1, high = at[1][3] - at[0][2] + 1;
+    assert.equal(wide, high, `${what}: ${wide} by ${high}`); assert.ok(high >= 48, `${what}: only ${high} rows`);
+    return high;
+  };
+  for (const kind of Object.keys(SIZES)) { const side = whole(picture(f, kind, 'card', 'git-wrapper-2026.lufria.tech').canvas, kind); if (kind === 'story' || kind === 'wide') assert.equal(side, 96, kind); }
+  for (const [w, h, d] of SCREENS) {
+    const m = measure(w, h, d), i = insets(m.w, m.h, true), c = new Canvas(m.w, m.h);
+    screens(f).at(-1).make(stage(f, m.w, m.h, i.top, i.bottom, false))(c, 5); whole(c, `${w}x${h}`);
+  }
+});
+
+test('a fine part is shown finer, under whatever is drawn over it, on screen as in a file', () => {
+  const big = new Canvas(16, 16).rect(0, 0, 16, 16, '#102030');
+  for (let i = 0; i < 16; i++) big.dot(i, i, '#ffffff'); // a line one fine pixel wide
+  const c = new Canvas(12, 10).rect(0, 0, 12, 10, '#445566'); lay(c, 2, 1, 8, 8, big);
+  assert.deepEqual([resized(big, 8, 8).w, resized(big, 32, 32).px[1], resized(big, 32, 32).px[2]], [8, 0xffffffff, 0xff302010]);
+  const p = patch(c, 4), at = (x, y) => p.px[y * p.w + x];
+  assert.deepEqual([p.x, p.y, p.w, p.h], [8, 4, 32, 32]); assert.deepEqual([at(0, 0), at(1, 1), at(2, 0), at(2, 2), at(31, 31)], [0xffffffff, 0xffffffff, 0xff302010, 0xffffffff, 0xffffffff]);
+  c.rect(4, 3, 2, 2, '#ff0000');
+  const q = patch(c, 4); for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) assert.equal(q.px[y * 32 + x] === 0, x >= 8 && x < 16 && y >= 8 && y < 16);
+  const all = enlarged(c, 4), file = decode(png(c, 4)), rgb = (i) => file.rgb[i * 3] | (file.rgb[i * 3 + 1] << 8) | (file.rgb[i * 3 + 2] << 16);
+  assert.deepEqual([file.w, file.h, all.w, all.h], [48, 40, 48, 40]); for (let i = 0; i < all.px.length; i++) assert.equal(rgb(i), all.px[i] & 0xffffff, `pixel ${i % 48}, ${Math.floor(i / 48)}`);
+  assert.equal(all.px[(4 + 12) * 48 + 8 + 12], 0xff0000ff); assert.equal(new Canvas(12, 10).copy(c).fine, c.fine);
+  lay(c, -3, 6, 8, 8, big); assert.ok(enlarged(c, 4).px.every(Boolean)); assert.equal(decode(png(c, 4)).w, 48); // half outside
 });
 
 test('a picture made small keeps its colors', () => {
@@ -299,6 +345,58 @@ test('one visitor cannot ask for hundreds of names', async () => {
 });
 
 const ask = (handle, url, headers = {}, ip = '9.9.9.9') => new Promise((done) => { let status, head; handle({ method: 'GET', url, headers: { host: 'x.test', ...headers }, socket: { remoteAddress: ip } }, { writeHead: (s, h) => { status = s; head = h; }, end: (b) => done({ status, head, body: b }) }); });
+
+const write = (handle, said, { headers = {}, ip = '9.9.9.9', url = '/_/comments.json' } = {}) => new Promise((done) => { let status; const req = Object.assign(Readable.from([typeof said === 'string' ? said : JSON.stringify(said)]), { method: 'POST', url, headers: { host: 'x.test', 'content-type': 'application/json', ...headers }, socket: { remoteAddress: ip } }); handle(req, { writeHead: (s) => { status = s; }, end: (b) => done({ status, body: String(b) }) }); });
+test('comments are kept under the name that was looked up, and only as they should be', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pixel-year-')), day = { t: Date.UTC(2026, 11, 31) }, now = () => day.t;
+  try {
+    const { fetch } = github({ ann: { login: 'Ann', days: flat({ 3: 2 }) }, bob: { login: 'bob', days: flat({ 3: 2 }) }, corp: { org: true }, ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`p${i}`, { login: `p${i}`, days: flat({ 3: 2 }) }])) });
+    const env = { GITHUB_TOKEN: token, DATA_DIR: dir, HIDDEN: 'hush' }, handle = site(env, { fetch, now }), read = async (h = handle) => JSON.parse(String((await ask(h, '/_/comments.json')).body));
+    assert.deepEqual(await read(), { total: 0, comments: [] });
+    const first = await write(handle, { user: 'ann', text: '  <b>Nice</b>\nyear \u{1F600} \u202e"caf\u00e9"  ' });
+    assert.equal(first.status, 201); const { comment, total } = JSON.parse(first.body); assert.equal(total, 1); assert.deepEqual([comment.user, comment.text, comment.at], ['Ann', '<b>Nice</b> year "cafe"', day.t]);
+    for (const [said, status, error] of [[{ user: 'ann', text: '\u{1F600}' }, 400, 'empty'], [{ user: 'ann' }, 400, 'empty'], [{ text: 'hi' }, 400, 'invalid'], ['{', 400, 'empty'], ['null', 400, 'empty'], [{ user: 'ann', text: 'see evil.example.com' }, 400, 'link'], [{ user: 'ann', text: 'HTTPS://x' }, 400, 'link'],
+      [{ user: 'ann', text: '<b>Nice</b> year "cafe"' }, 409, 'again'], [{ user: 'nobody', text: 'hi' }, 404, 'missing'], [{ user: 'corp', text: 'hi' }, 404, 'organization'], [{ user: 'hush', text: 'hi' }, 404, 'hidden'], [{ user: '../x', text: 'hi' }, 400, 'invalid'], [{ user: 'ann', text: 'x'.repeat(5000) }, 413, 'long']]) {
+      const r = await write(handle, said); assert.deepEqual([r.status, JSON.parse(r.body).error], [status, error], JSON.stringify(said).slice(0, 60));
+    }
+    // another site can't post through someone's browser
+    for (const headers of [{ 'content-type': 'text/plain' }, { 'content-type': 'application/x-www-form-urlencoded' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }]) assert.equal((await write(handle, { user: 'ann', text: 'hello' }, { headers })).status, 403);
+    assert.equal((await write(handle, { user: 'ann', text: 'hello' }, { url: '/ann' })).status, 405);
+    day.t += 60e3; assert.equal((await write(handle, { user: 'bob', text: 'y'.repeat(300) }, { headers: { 'sec-fetch-site': 'same-origin' } })).status, 201);
+    const now2 = await read(); assert.equal(now2.total, 2); assert.deepEqual(now2.comments.map((c) => c.user), ['bob', 'Ann']); assert.equal(now2.comments[0].text.length, MOST); assert.deepEqual(Object.keys(now2.comments[0]).sort(), ['at', 'id', 'text', 'user']);
+    // so many per visitor, and an update keeps them
+    let last; for (let i = 0; i < 6; i++) last = (await write(handle, { user: `p${i}`, text: `number ${i}` })).status; assert.equal(last, 429); assert.equal((await write(handle, { user: 'p7', text: 'from elsewhere' }, { ip: '8.8.8.8' })).status, 201);
+    const later = site(env, { fetch, now }), had = await read(later); assert.equal(had.total, 6);
+    // what the owner takes away is gone at once, and so are the comments of someone who asked to be hidden
+    const file = new Comments(dir); assert.equal(file.remove([had.comments[0].id, 'nothing']), 1); assert.equal((await read(later)).total, 5);
+    assert.ok((await read(site({ ...env, HIDDEN: 'ANN' }, { fetch, now }))).comments.every((c) => c.user !== 'Ann'));
+    const small = new Comments(dir, { most: 4 }); small.add({ user: 'bob', text: 'one more' }); assert.equal(small.all().length, 4); assert.equal(small.all()[0].text, 'one more');
+    // without a folder, or turned off, there are none and the page has no button for them
+    for (const [e, on] of [[{}, false], [{ DATA_DIR: dir, COMMENTS: 'off' }, false], [{ DATA_DIR: dir }, true]]) { const h = site(e, { fetch }); assert.equal((await ask(h, '/_/comments.json')).status, on ? 200 : 404); assert.ok(String((await ask(h, '/')).body).includes(`"comments":${on}`)); if (!on) assert.equal((await write(h, { user: 'ann', text: 'hi' })).status, 405); }
+    // a folder that can't be written to is said, not hidden
+    assert.equal((await write(site({ ...env, DATA_DIR: path.join(dir, 'not-there') }, { fetch, now }), { user: 'ann', text: 'hi' })).status, 503);
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+test('each name can write two comments, however it is spelled and wherever from', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pixel-year-'));
+  try {
+    const { fetch } = github({ ann: { login: 'Ann', days: flat({ 3: 2 }) }, bob: { login: 'bob', days: flat({ 3: 2 }) } }), handle = site({ GITHUB_TOKEN: token, DATA_DIR: dir }, { fetch });
+    const say = async (user, text, ip) => { const r = await write(handle, { user, text }, { ip }); return [r.status, JSON.parse(r.body).error].filter(Boolean).join(' '); };
+    // many at the same moment, from many places: two get through
+    const many = await Promise.all(Array.from({ length: 12 }, (_, i) => say(i % 2 ? 'ann' : 'ANN', `number ${i}`, `9.9.9.${i}`)));
+    assert.equal(EACH, 2); assert.equal(many.filter((r) => r === '201').length, 2); assert.equal(many.filter((r) => r === '409 enough').length, 10);
+    assert.equal(await say('Ann', 'one more', '8.8.8.8'), '409 enough'); assert.equal(await say('bob', 'hello', '8.8.8.8'), '201');
+    assert.equal(await (async () => { const again = site({ GITHUB_TOKEN: token, DATA_DIR: dir }, { fetch }); return (await write(again, { user: 'ann', text: 'after an update' }, { ip: '7.7.7.7' })).status; })(), 409);
+    const file = new Comments(dir); file.remove([file.all().find((c) => c.user === 'Ann').id]); assert.equal(await say('ann', 'a place again', '8.8.4.4'), '201');
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+test('a comment is broken into lines that fit, and nothing gets lost', () => {
+  for (const text of ['one two three four five six', 'x'.repeat(140), 'a  b', 'word '.repeat(20), 'short']) { const lines = broken(text, 60); assert.ok(lines.every((l) => width(l.text) <= 60)); assert.equal(lines.map((l) => l.text).join('').replace(/ /g, ''), text.replace(/ /g, '')); lines.forEach((l) => assert.ok(text.startsWith(l.text, l.from))); }
+  assert.deepEqual(broken('', 60), []); assert.equal(clean(' a \n\t b '), 'a b');
+  const t = Date.UTC(2026, 11, 31); assert.deepEqual([0, 5 * 60e3, 3 * 3600e3, 2 * 86400e3, 30 * 86400e3].map((d) => ago(t - d, t)), ['now', '5m', '3h', '2d', 'Dec 1']);
+});
 
 test('the site can live under a path, whether or not the proxy takes it off', async () => {
   const { fetch } = github({ ann: { login: 'Ann', days: flat({ 3: 2 }) } });

@@ -6,16 +6,18 @@ import { coat, roll, words as inWords } from './coats.js';
 import { cues } from './cues.js';
 import { facts } from './facts.js';
 import { OUTSIDE } from './links.js';
+import { enlarged, overlay, patch } from './fine.js';
 import { SIZES, credit, film, picture } from './pictures.js';
 import { screens } from './scenes.js';
 import { Sound } from './sound.js';
-import { PLACES, button, homeLayout, homeScreen, insets, measure, progress, sheetLayout, sheetScreen, shrink, soundBox, sparkle, storyLayout, toast, waitScreen } from './ui.js';
+import { EACH, MOST, clean, legible, spent } from './remarks.js';
+import { PLACES, button, homeLayout, homeScreen, insets, measure, menuLayout, menuScreen, pagesOf, progress, sheetLayout, sheetScreen, shrink, soundBox, sparkle, storyLayout, toast, waitScreen, wallLayout, wallScreen } from './ui.js';
 import { record, ways } from './video.js';
 
 const $ = (id) => document.getElementById(id);
 const boot = JSON.parse($('boot').textContent);
 const home = `${boot.root ?? ''}/`; // the site's own path: / unless it lives under one
-const view = $('view'), ctx = view.getContext('2d'), field = $('name'), form = $('ask'), nav = $('nav'), say = $('say');
+const view = $('view'), ctx = view.getContext('2d'), fine = $('fine'), over = fine.getContext('2d'), field = $('name'), form = $('ask'), nav = $('nav'), say = $('say'), line = $('line');
 const NAME = /^[a-z\d][a-z\d-]{0,38}(?:_[a-z\d]{1,20})?$/i;
 const SAY = {
   invalid: 'A GitHub name has only letters, numbers and hyphens.',
@@ -36,6 +38,7 @@ let began = now(), held = 0, pausedAt = null, hot = null, down = null, message =
 let before = null, turnedAt = -9; // the last screen, while it gives way to the next
 let saver = null; // how files are saved inside a preview
 let sheet = null, canFilm = null, thanks = []; // the box that asks what to save; whether this browser can make videos; the support buttons
+let menu = null, wall = null; // the menu above Share; the box with the comments
 let look = roll(), rolledAt = -9; // the cat and fox: a random one, until it is clicked
 
 const still = () => calm.matches;
@@ -59,7 +62,7 @@ function place(el, [x, y, w, h]) {
 function resize() {
   const w = innerWidth, h = innerHeight;
   // a phone's keyboard makes the window shorter: leave the picture as it is
-  if (size && document.activeElement === field && w === size.cssW && h < size.cssH) return;
+  if (size && [field, line].includes(document.activeElement) && w === size.cssW && h < size.cssH) return;
   const m = measure(w, h, Math.min(4, devicePixelRatio || 1));
   if (size && m.w === size.w && m.h === size.h && m.k === size.k) { size.cssW = w; size.cssH = h; return; }
   size = { ...m, cssW: w, cssH: h };
@@ -88,17 +91,26 @@ function arrange() {
     const last = at === list.length - 1;
     Object.assign(s, insets(size.w, size.h, last));
     scene = { s, paint: list[at].make(s) };
-    controls = storyLayout(size.w, size.h, last, { sound: sound.can });
+    controls = storyLayout(size.w, size.h, last, { sound: sound.can, comments: boot.comments ? said.total : null });
     music = controls.find((b) => b.id === 'sound')?.box ?? music;
     const apart = new Set(['sound', ...OUTSIDE.map((x) => x.id)]);
     thanks = controls.filter((b) => b.id !== 'sound' && apart.has(b.id));
     controls = controls.filter((b) => !apart.has(b.id));
     if (sheet) { sheet.L = sheetLayout(size.w, size.h, { busy: !!sheet.busy, video: canFilm !== false }); sheet.back = null; controls = sheet.L.items; thanks = []; preview(); }
+    if (wall) {
+      const full = wall.full = spent(said.list, f.user);
+      wall.L = wallLayout(size.w, size.h, { full }); wall.pages = pagesOf(said.list, wall.L.list); // the list is as large with a page or with more
+      if (wall.pages.length > 1) wall.L = wallLayout(size.w, size.h, { full, pages: wall.pages.length });
+      wall.page = Math.min(wall.page, wall.pages.length - 1); wall.back = null; controls = wall.L.items; thanks = [];
+      place(line, wall.L.field);
+    }
+    if (menu) { menu = menuLayout(size.w, size.h, controls.find((b) => b.id === 'share').box, { more: !!navigator.share }); controls = [...controls, ...menu.items]; }
     drawControls();
   }
   // easier to hit than it looks: the finger's box is larger than the drawn one
   speaker = { id: 'sound', box: music };
-  $('sound').hidden = !sound.can || !!sheet;
+  $('wall').hidden = !wall; line.hidden = !wall || wall.full;
+  $('sound').hidden = !sound.can || !!sheet || !!wall;
   for (const { id } of OUTSIDE) { const b = thanks.find((x) => x.id === id); $(id).hidden = !b; if (b) place($(id), b.box); }
   place($('sound'), mode === 'story' && at === list.length - 1 ? music : [music[0] - 3, music[1] - 4, music[2] + 8, music[3] + 8]);
   nameSound();
@@ -145,7 +157,8 @@ function drawControls() {
   for (const b of controls) {
     const el = $(b.id);
     place(el, b.box);
-    el.setAttribute('aria-label', b.id === 'pause' && pausedAt !== null ? 'Play' : words[b.id] ?? b.label);
+    el.setAttribute('aria-label', b.id === 'pause' && pausedAt !== null ? 'Play' : b.say ?? words[b.id] ?? b.label);
+    if (b.id === 'share') el.setAttribute('aria-expanded', String(!!menu));
     if (b.id === 'tall' || b.id === 'wide') el.setAttribute('aria-pressed', String(b.on)); else el.removeAttribute('aria-pressed');
     if (el.tagName === 'A') el.href = LINKS[b.id]();
   }
@@ -173,14 +186,14 @@ function watch(el) {
 // ------------------------------------------------------------------- moves ---
 function show(i) {
   at = Math.max(0, Math.min(list.length - 1, i));
-  sheet = null;
+  sheet = menu = wall = null;
   hot = down = null;
   restart(); arrange();
   say.textContent = list[at].say;
   if (at === list.length - 1) prepare();
 }
 function step(by) {
-  if (mode !== 'story' || sheet) return;
+  if (mode !== 'story' || sheet || wall) return;
   if (at + by < 0) return restart();
   if (at + by > list.length - 1) return;
   show(at + by);
@@ -189,7 +202,7 @@ function step(by) {
 function tell(text, secs = 2.6) { note = { text, from: now(), secs }; say.textContent = text; dirty = true; }
 
 function goHome(error = '', push = true) {
-  mode = 'home'; f = null; closeSheet(false); message = error ? SAY[error] ?? SAY.unavailable : ''; note = null; pausedAt = null;
+  mode = 'home'; f = null; closeSheet(false); menu = wall = null; message = error ? SAY[error] ?? SAY.unavailable : ''; note = null; pausedAt = null;
   if (push && boot.live && location.pathname !== home) history.pushState({}, '', home);
   document.title = `Pixel Year: any GitHub name, all of ${boot.year}, in pixels`;
   restart(); arrange();
@@ -200,8 +213,8 @@ function tellYear(data, push = true) {
   f = facts(data); list = screens(f); sound.story(list.map(({ id }) => [id, cues(id, f)])); mode = 'story'; message = ''; pausedAt = null;
   if (push && boot.live) history.pushState({}, '', home + encodeURIComponent(f.user));
   document.title = `${f.user}'s ${f.year} on GitHub, in pixels`;
-  field.blur();
-  show(0);
+  field.blur(); line.value = '';
+  show(0); hear();
 }
 
 let waiting = '', turn = 0;
@@ -246,6 +259,7 @@ function file(kind, id) {
   const g = big.getContext('2d');
   g.imageSmoothingEnabled = false;
   g.drawImage(small, 0, 0, big.width, big.height);
+  overlay()(g, c, scale);
   return new Promise((done, fail) => big.toBlob((b) => (b ? done(b) : fail(new Error('no picture'))), 'image/png'));
 }
 // Phones only open their share sheet right after a tap, so the picture for it
@@ -302,6 +316,7 @@ async function instagram() {
 // ------------------------------------------------------------ the download ---
 const PART = { cover: 'Cover', days: 'All the days', month: 'Biggest month', streak: 'Longest streak', day: 'Busiest day', hours: 'Hours', languages: 'Languages', repo: 'Top repo', shelf: 'Shelf', card: 'Card', quiet: 'The year' };
 function openSheet() {
+  menu = null;
   sheet = { kind: size.w > size.h ? 'wide' : 'story', part: at, was: pausedAt !== null, busy: null, L: null, back: null, small: null };
   if (!sheet.was) pause(true);
   arrange(); say.textContent = 'What to download.';
@@ -323,7 +338,7 @@ function preview() {
   for (const b of sheet.L.items) if (b.id === 'tall' || b.id === 'wide') b.on = (b.id === 'tall') === (sheet.kind === 'story');
   drawControls();
 }
-function fitIn(canvas) { const [, , vw, vh] = sheet.L.view; sheet.small = shrink(canvas, Math.max(1, Math.ceil(Math.max(canvas.w / (vw - 2), canvas.h / (vh - 2))))); dirty = true; }
+function fitIn(canvas) { const [, , vw, vh] = sheet.L.view; sheet.big = enlarged(canvas, 2); sheet.small = shrink(canvas, Math.max(1, Math.ceil(Math.max(canvas.w / (vw - 2), canvas.h / (vh - 2))))); dirty = true; }
 async function makeVideo() {
   const mine = sheet, who = f, busy = { done: 0, stop: false };
   mine.busy = busy; arrange(); say.textContent = 'Making the video. This takes a minute.';
@@ -338,14 +353,71 @@ async function makeVideo() {
   if (sheet === mine) arrange();
 }
 
+// ---------------------------------------------------- the menu and the comments ---
+function openMenu() {
+  if (menu) return closeMenu();
+  menu = {}; arrange(); $(menu.items[0].id).focus({ preventScroll: true });
+}
+function closeMenu() {
+  if (!menu) return;
+  menu = null; arrange(); $('share')?.focus({ preventScroll: true });
+}
+
+const said = { list: [], total: 0, state: '' };
+/** Fetches the comments; the button says how many there are. */
+async function hear() {
+  if (!boot.comments) return;
+  if (!said.list.length) said.state = 'Loading...';
+  try {
+    const res = await fetch(`${home}_/comments.json`), got = await res.json();
+    if (!res.ok) throw new Error('no comments');
+    Object.assign(said, { list: got.comments, total: got.total, state: got.total ? '' : 'No comments yet. Write the first one.' });
+  } catch { if (!said.list.length) said.state = "The comments didn't load. Try again in a minute."; }
+  heard();
+}
+function heard() {
+  // the same words for a screen reader, as text only
+  $('wall').replaceChildren(...said.list.map((c) => { const li = document.createElement('li'); li.textContent = `${c.user}: ${c.text}`; return li; }));
+  if (mode === 'story' && at === list.length - 1 && !sheet) arrange();
+}
+function openWall() {
+  menu = null; wall = { page: 0, busy: false, L: null, pages: [[]], back: null };
+  line.setAttribute('aria-label', `Your comment, as ${f.user}`);
+  arrange(); say.textContent = `Comments. ${said.total}`; hear();
+  if (!matchMedia('(pointer: coarse)').matches) line.focus({ preventScroll: true }); // on a phone the keyboard would hide them
+}
+function closeWall() { wall = null; line.blur(); arrange(); $('talk')?.focus({ preventScroll: true }); }
+const REFUSED = {
+  enough: `Each name can write ${EACH} comments.`, busy: 'A lot of comments at once. Try again in a few minutes.', link: "Links can't be posted here.", again: 'That comment is already here.', empty: 'Write something first.', hidden: SAY.hidden,
+};
+async function post() {
+  const mine = wall, text = clean(line.value);
+  if (!mine || mine.busy) return;
+  if (!text) { tell(line.value.trim() ? 'Only letters, numbers and signs here.' : REFUSED.empty); return line.focus({ preventScroll: true }); }
+  mine.busy = true; dirty = true;
+  let error = 'unavailable';
+  try {
+    const res = await fetch(`${home}_/comments.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: f.user, text }) }), body = await res.json();
+    if (res.ok) { error = null; said.list = [body.comment, ...said.list]; Object.assign(said, { total: body.total, state: '' }); } else error = body.error;
+  } catch { /* said below */ }
+  mine.busy = false; dirty = true;
+  if (error) return tell(REFUSED[error] ?? "The comment couldn't be posted. Try again in a minute.", 4);
+  line.value = ''; mine.page = 0; heard(); tell('Comment posted.');
+  if (mine.full && wall === mine) $('close')?.focus({ preventScroll: true });
+}
+const turnTo = (by) => { wall.page = (wall.page + by + wall.pages.length) % wall.pages.length; dirty = true; say.textContent = `Page ${wall.page + 1} of ${wall.pages.length}.`; };
+
 function act(id) {
-  if (!boot.live && ['share', 'copy', ...PLACES.map((p) => p.id)].includes(id)) return tell('This button works once the site is online.');
+  // a link has to stay on the page until the browser has followed it
+  if (menu?.items.some((b) => b.id === id)) setTimeout(closeMenu);
+  if (!boot.live && [...PLACES.map((p) => p.id), 'more'].includes(id)) return tell('This button works once the site is online.');
   const does = {
     prev: () => step(-1), next: () => step(1), pause: () => { pause(pausedAt === null); drawControls(); },
-    get: openSheet, share, copy, instagram: () => instagram().catch(() => tell("The picture couldn't be made here.")),
+    share: openMenu, more: share, talk: openWall, post, newer: () => turnTo(-1), older: () => turnTo(1),
+    get: openSheet, copy, instagram: () => instagram().catch(() => tell("The picture couldn't be made here.")),
     tall: () => { sheet.kind = 'story'; preview(); }, wide: () => { sheet.kind = 'wide'; preview(); },
     before: () => { sheet.part = (sheet.part + list.length - 1) % list.length; preview(); say.textContent = PART[list[sheet.part].id]; }, after: () => { sheet.part = (sheet.part + 1) % list.length; preview(); say.textContent = PART[list[sheet.part].id]; },
-    png: () => save(sheet.kind, list[sheet.part].id), video: makeVideo, cancel: () => { if (sheet?.busy) sheet.busy.stop = true; }, close: () => closeSheet(),
+    png: () => save(sheet.kind, list[sheet.part].id), video: makeVideo, cancel: () => { if (sheet?.busy) sheet.busy.stop = true; }, close: () => (wall ? closeWall() : closeSheet()),
     again: () => show(0), new: () => { field.value = ''; look = roll(look); goHome(); field.focus(); },
   };
   does[id]?.();
@@ -359,7 +431,10 @@ field.addEventListener('input', () => {
 });
 $('sample').addEventListener('click', () => open(boot.sample?.user ?? 'Enricko'));
 $('cat').addEventListener('click', another);
-for (const el of [$('go'), $('sample'), $('sound'), $('cat'), field, ...OUTSIDE.map((s) => $(s.id))]) watch(el);
+for (const el of [$('go'), $('sample'), $('sound'), $('cat'), field, line, ...OUTSIDE.map((s) => $(s.id))]) watch(el);
+line.maxLength = MOST;
+line.addEventListener('input', () => { dirty = true; });
+line.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); post(); } });
 const music = () => { if (sound.can) { sound.toggle(); tell(sound.on ? 'Music on' : 'Music off', 1.2); } };
 $('sound').addEventListener('click', music);
 // browsers allow sound only after a tap or a key: whichever comes first starts it
@@ -369,7 +444,8 @@ document.addEventListener('selectionchange', () => { dirty = true; });
 // tap the left side to go back, the rest to go on; hold to stop the clock
 let press = null;
 view.addEventListener('pointerdown', (e) => {
-  if (mode !== 'story' || sheet || (e.pointerType === 'mouse' && e.button)) return;
+  if (menu) return closeMenu(); // a tap beside it
+  if (mode !== 'story' || sheet || wall || (e.pointerType === 'mouse' && e.button)) return;
   press = { x: e.clientX, y: e.clientY, t: now(), was: pausedAt !== null };
   if (!press.was && at < list.length - 1) pause(true);
 });
@@ -387,13 +463,15 @@ addEventListener('keydown', (e) => {
   focusSeen = true; dirty = true;
   if (mode !== 'story' || e.altKey || e.ctrlKey || e.metaKey) return;
   if (sheet) { if (e.key === 'Escape') sheet.busy ? act('cancel') : closeSheet(); else if (!sheet.busy && e.key === 'ArrowRight') act('after'); else if (!sheet.busy && e.key === 'ArrowLeft') act('before'); return; }
+  if (menu) { if (e.key === 'Escape') closeMenu(); return; }
+  if (wall) { if (e.key === 'Escape') closeWall(); return; }
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1);
   else if (e.key === ' ' && document.activeElement?.closest?.('#ui') == null) { e.preventDefault(); act('pause'); }
   else if (e.key === 'Escape') act('new');
   else if (e.key === 'm') music();
 });
 addEventListener('resize', resize);
-field.addEventListener('blur', () => setTimeout(resize, 120));
+for (const el of [field, line]) el.addEventListener('blur', () => setTimeout(resize, 120));
 document.addEventListener('visibilitychange', () => {
   sound.sleep(document.hidden);
   if (document.hidden && pausedAt === null) { pause(true); document.documentElement.dataset.slept = '1'; } else if (!document.hidden && document.documentElement.dataset.slept) { delete document.documentElement.dataset.slept; pause(false); }
@@ -411,32 +489,52 @@ function draw(stamp) {
   const t = time(), focused = focusSeen ? document.activeElement?.id : null;
   sound.hold(mode === 'story' && pausedAt !== null && (!press || now() - press.t > 0.35));
   if (cue) { cue = false; sound.scene(mode === 'story' ? list[at].id : mode); }
-  frame.cat = null;
-  if (sheet) {
+  frame.cat = null; frame.fine = null;
+  const inside = sheet ?? wall;
+  if (inside) {
     // the story waits behind the box, a little darker
-    if (!sheet.back) { scene.paint(frame, t); frame.veil(0, 0, size.w, size.h, '#0c0820', 0.62); sheet.back = new Canvas(size.w, size.h).copy(frame); }
-    frame.copy(sheet.back); frame.cat = null; before = null;
-    sheetScreen(frame, sheet.L, { small: sheet.small, part: PART[list[sheet.part].id], count: `${sheet.part + 1} of ${list.length}`, busy: sheet.busy });
+    if (!inside.back) { scene.paint(frame, t); frame.veil(0, 0, size.w, size.h, '#0c0820', 0.62); inside.back = new Canvas(size.w, size.h).copy(frame); }
+    frame.copy(inside.back); frame.cat = null; before = null;
+    if (wall) {
+      wallScreen(frame, wall.L, { user: f.user, full: wall.full, text: wall.full ? '' : legible(line.value), caret: document.activeElement === line ? legible(line.value.slice(0, line.selectionEnd)).length : null, blink: still() || now() % 1 < 0.55, pages: wall.pages, page: wall.page, total: said.total, state: said.state, busy: wall.busy });
+    } else sheetScreen(frame, sheet.L, { small: sheet.small, big: sheet.big, part: PART[list[sheet.part].id], count: `${sheet.part + 1} of ${list.length}`, busy: sheet.busy });
   } else if (mode === 'home') scene.paint(frame, still() ? 99 : t, scene.L, { text: field.value, focus: document.activeElement === field, hot, down, message, focused });
   else scene.paint(frame, still() && mode === 'wait' ? now() : t);
-  if (before) { const k = (now() - turnedAt) / TURN; if (k < 1) frame.dissolve(before, k); else before = null; }
+  if (before) { const k = (now() - turnedAt) / TURN; if (k < 1) { frame.dissolve(before, k); frame.fine ??= before.fine; } else before = null; }
+  if (menu) frame.cat = null; // what lies under the menu can't be clicked
   follow(frame.cat);
   if (frame.cat && focused === 'cat') frame.frame(frame.cat[0] - 2, frame.cat[1] - 2, frame.cat[2] + 4, frame.cat[3] + 4, '#ffffff');
   if (frame.cat && !still() && now() - rolledAt < 0.45) sparkle(frame, frame.cat, (now() - rolledAt) / 0.45);
   if (mode === 'story') {
     const secs = list[at].secs, end = Number.isFinite(secs);
-    if (!sheet) credit(frame, host());
-    if (list.length > 1 && !sheet) progress(frame, list.length, at, end ? (still() ? 1 : Math.min(1, t / secs)) : 1);
-    for (const b of controls) button(frame, b.id === 'pause' && pausedAt !== null && !press ? { ...b, icon: 'play' } : b, { hot: hot === b.id, down: down === b.id, focus: focused === b.id });
+    if (!inside) credit(frame, host());
+    if (list.length > 1 && !inside) progress(frame, list.length, at, end ? (still() ? 1 : Math.min(1, t / secs)) : 1);
+    for (const b of controls) {
+      if (b === menu?.items[0]) menuScreen(frame, menu);
+      button(frame, b.id === 'pause' && pausedAt !== null && !press ? { ...b, icon: 'play' } : b, { hot: hot === b.id, down: down === b.id, focus: focused === b.id });
+    }
     if (end && !still() && pausedAt === null && t >= secs) step(1);
   }
   for (const b of thanks) button(frame, b, { hot: hot === b.id, down: down === b.id, focus: focused === b.id });
-  if (sound.can && speaker && !sheet) button(frame, { ...speaker, icon: !sound.on ? 'mute' : sound.playing || (now() % 1.4 > 0.7 && !still()) ? 'loud' : 'soft' }, { hot: hot === 'sound', down: down === 'sound', focus: focused === 'sound' });
+  if (sound.can && speaker && !inside) button(frame, { ...speaker, icon: !sound.on ? 'mute' : sound.playing || (now() % 1.4 > 0.7 && !still()) ? 'loud' : 'soft' }, { hot: hot === 'sound', down: down === 'sound', focus: focused === 'sound' });
   if (note) {
     const age = now() - note.from;
-    if (age > note.secs) { note = null; dirty = true; } else toast(frame, note.text, size.h - (sheet ? 24 : mode === 'story' && at === list.length - 1 ? (size.w > size.h ? 84 : 150) : 60), Math.min(1, age / 0.15));
+    if (age > note.secs) { note = null; dirty = true; } else toast(frame, note.text, wall && !wall.L.wide ? wall.L.list[1] + 24 : size.h - (inside ? 24 : mode === 'story' && at === list.length - 1 ? (size.w > size.h ? 84 : 130) : 60), Math.min(1, age / 0.15));
   }
   ctx.putImageData(image, 0, 0);
+  finer();
+}
+/** What is finer than the picture's own pixels lies over it, on a canvas of its own. */
+let room = null;
+function finer() {
+  const p = patch(frame, size.k, room);
+  fine.hidden = !p;
+  if (!p) return;
+  room = p.px;
+  const css = size.css / size.k;
+  if (fine.width !== p.w || fine.height !== p.h) { fine.width = p.w; fine.height = p.h; }
+  Object.assign(fine.style, { left: `${p.x * css}px`, top: `${p.y * css}px`, width: `${p.w * css}px`, height: `${p.h * css}px` });
+  over.putImageData(new ImageData(new Uint8ClampedArray(p.px.buffer), p.w, p.h), 0, 0);
 }
 
 setTimeout(() => sound.prepare(), 600); // so the music is there at the first tap

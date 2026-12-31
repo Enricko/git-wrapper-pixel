@@ -140,9 +140,10 @@ export class Canvas {
   constructor(w, h) {
     this.w = w; this.h = h;
     this.px = new Uint32Array(w * h);
+    this.fine = null; // a part to show finer than these pixels, see fine.js
   }
 
-  copy(other) { this.px.set(other.px); return this; }
+  copy(other) { this.px.set(other.px); this.fine = other.fine; return this; }
   clear() { this.px.fill(0); return this; }
   get(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.px[y * this.w + x] : 0; }
 
