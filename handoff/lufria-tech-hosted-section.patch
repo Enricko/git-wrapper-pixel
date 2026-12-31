@@ -1,0 +1,826 @@
+From 0372531e941e0a35c5041a814835ebf04ea79ef5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 19:08:27 +0000
+Subject: [PATCH] Add a Hosted section for things anyone can open and use
+
+Projects explains the work and links to its code. Hosted sits after it and
+lists what a visitor can open, starting with Pixel Year. Entries live in
+src/data/hosted.js; one without an address yet says "Opening soon" and
+links nowhere.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ README.md                              |   7 ++
+ public/llms.txt                        |   4 +
+ public/previews/pixel-year.webp        | Bin 0 -> 15338 bytes
+ public/sitemap.xml                     |   2 +-
+ src/App.jsx                            |   2 +
+ src/components/Contact.jsx             |   2 +-
+ src/components/Education.jsx           |   2 +-
+ src/components/Footer.jsx              |   1 +
+ src/components/GithubContributions.jsx |   2 +-
+ src/components/Hosted.css              | 101 +++++++++++++++++++++++++
+ src/components/Hosted.jsx              |  82 ++++++++++++++++++++
+ src/components/Navbar.css              |   7 ++
+ src/components/Navbar.jsx              |   1 +
+ src/components/Skills.jsx              |   2 +-
+ src/data/hosted.js                     |  36 +++++++++
+ src/lib/hosted.js                      |  16 ++++
+ src/lib/hosted.test.js                 |  49 ++++++++++++
+ 17 files changed, 311 insertions(+), 5 deletions(-)
+ create mode 100644 public/previews/pixel-year.webp
+ create mode 100644 src/components/Hosted.css
+ create mode 100644 src/components/Hosted.jsx
+ create mode 100644 src/data/hosted.js
+ create mode 100644 src/lib/hosted.js
+ create mode 100644 src/lib/hosted.test.js
+
+diff --git a/README.md b/README.md
+index 5140590..1957018 100644
+--- a/README.md
++++ b/README.md
+@@ -8,6 +8,7 @@ Enricko Putra Hartono's software engineering portfolio, built with React 19 and
+ 
+ - GitHub contribution skyline and heatmap, starting with a genuine bundled calendar while current data loads; usable saved data remains available when requests fail.
+ - Randomized falling backgrounds, including twelve chibi mascot poses.
++- A Hosted section for things anyone can open and use, separate from the projects list.
+ - Responsive layouts and reduced-motion support.
+ - A public profile visit total beside the hero social links.
+ 
+@@ -28,6 +29,12 @@ npm run build
+ 
+ The static production files are written to `dist/`.
+ 
++## Add something to the Hosted section
++
++Add one entry to `src/data/hosted.js` and put its picture in `public/previews/`. The comment at the top of that file says what each field is for.
++
++An entry's `url` is the only place its address is written. While it is `null` the card says "Opening soon" and links nowhere, so an entry can be merged before the thing itself is online. Set `url` once it opens.
++
+ ## Profile visit count
+ 
+ On `lufria.tech` and `www.lufria.tech`, the shared total normally increments once per browser-tab session. Local and preview hosts only read the total. The counter starts at zero until a production visit is recorded; it has no imported historical data and does not measure unique people. It is a best-effort public count, so a blocked request, network failure, or service limit may miss a visit.
+diff --git a/public/llms.txt b/public/llms.txt
+index 21a48f5..72f4d7c 100644
+--- a/public/llms.txt
++++ b/public/llms.txt
+@@ -10,6 +10,10 @@
+ - [Calculator Rebuild](https://github.com/Enricko/Calculator-Rebuild): Independent native macOS calculator in Swift and SwiftUI rebuilt from a static study of Apple Calculator 12.0.
+ - [Lufria.tech Portfolio](https://github.com/Enricko/Profile): Personal portfolio website built with React 19 and Vite at [lufria.tech](https://lufria.tech).
+ 
++## Hosted
++
++- [Hosted by Enricko](https://lufria.tech/#hosted): things anyone can open and use in the browser.
++
+ ## Links
+ 
+ - [Website](https://lufria.tech/)
+diff --git a/public/previews/pixel-year.webp b/public/previews/pixel-year.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..75fc023ceb122a829037dfec0cbf03c1f28c56f0
+GIT binary patch
+literal 15338
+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
+GNdE^cj3=1@
+
+literal 0
+HcmV?d00001
+
+diff --git a/public/sitemap.xml b/public/sitemap.xml
+index 6388fe1..db11e0a 100644
+--- a/public/sitemap.xml
++++ b/public/sitemap.xml
+@@ -2,7 +2,7 @@
+ <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+   <url>
+     <loc>https://lufria.tech/</loc>
+-    <lastmod>2026-11-30</lastmod>
++    <lastmod>2027-01-01</lastmod>
+     <changefreq>monthly</changefreq>
+     <priority>1.0</priority>
+   </url>
+diff --git a/src/App.jsx b/src/App.jsx
+index 53dd1c4..68c0e3c 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -5,6 +5,7 @@ import Hero from './components/Hero'
+ import About from './components/About'
+ import Experience from './components/Experience'
+ import Projects from './components/Projects'
++import Hosted from './components/Hosted'
+ import Skills from './components/Skills'
+ import Effects from './components/Effects'
+ 
+@@ -84,6 +85,7 @@ function App() {
+         <About />
+         <Experience />
+         <Projects />
++        <Hosted />
+         <Skills />
+         <Suspense fallback={null}>
+           <Education />
+diff --git a/src/components/Contact.jsx b/src/components/Contact.jsx
+index 704fbe7..439fa0b 100644
+--- a/src/components/Contact.jsx
++++ b/src/components/Contact.jsx
+@@ -33,7 +33,7 @@ export default function Contact() {
+     <section id="contact" className="contact">
+       <div className="container">
+         <SectionHead
+-          index="07"
++          index="08"
+           label="Contact"
+           title={<>Have something in mind? <em>Let's talk.</em></>}
+         >
+diff --git a/src/components/Education.jsx b/src/components/Education.jsx
+index ea14251..028af4c 100644
+--- a/src/components/Education.jsx
++++ b/src/components/Education.jsx
+@@ -91,7 +91,7 @@ export default function Education() {
+     <section id="education" className="education">
+       <div className="container">
+         <SectionHead
+-          index="05"
++          index="06"
+           label="Education"
+           title={<>Education &amp; <em>credentials</em></>}
+         />
+diff --git a/src/components/Footer.jsx b/src/components/Footer.jsx
+index 33b590b..722cac9 100644
+--- a/src/components/Footer.jsx
++++ b/src/components/Footer.jsx
+@@ -7,6 +7,7 @@ const NAV = [
+   { href: '#about', label: 'About' },
+   { href: '#experience', label: 'Experience' },
+   { href: '#projects', label: 'Projects' },
++  { href: '#hosted', label: 'Hosted' },
+   { href: '#skills', label: 'Stack' },
+   { href: '#education', label: 'Education' },
+   { href: '#contact', label: 'Contact' },
+diff --git a/src/components/GithubContributions.jsx b/src/components/GithubContributions.jsx
+index 000c0bf..37536a2 100644
+--- a/src/components/GithubContributions.jsx
++++ b/src/components/GithubContributions.jsx
+@@ -185,7 +185,7 @@ export default function GithubContributions() {
+     <section id="contributions" className="contributions">
+       <div className="container">
+         <SectionHead
+-          index="06"
++          index="07"
+           label="Open Source"
+           title={<>Building in the <em>open</em></>}
+         >
+diff --git a/src/components/Hosted.css b/src/components/Hosted.css
+new file mode 100644
+index 0000000..baa5b47
+--- /dev/null
++++ b/src/components/Hosted.css
+@@ -0,0 +1,101 @@
++/* One entry fills the row, picture beside the words. From two on they sit two
++   by two, picture on top. */
++.hosted-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 1rem;
++}
++.hosted-card {
++  display: grid;
++  grid-template-rows: auto 1fr;
++  gap: 1.75rem;
++  padding: 1.25rem 1.25rem 1.6rem;
++}
++.hosted-card:only-child {
++  grid-column: 1 / -1;
++  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
++  grid-template-rows: auto;
++  gap: 2.25rem;
++  align-items: center;
++  padding: 1.25rem 2rem 1.25rem 1.25rem;
++}
++
++.hosted-shot {
++  display: block;
++  width: 100%;
++  height: auto;
++  border: 1px solid var(--border-strong);
++  border-radius: var(--radius);
++  background: var(--bg-elevated);
++}
++
++.hosted-body {
++  display: flex;
++  flex-direction: column;
++  align-items: flex-start;
++  min-width: 0;
++}
++.hosted-status { margin-bottom: 1.4rem; font-size: 0.75rem; padding: 0.22rem 0.6rem; }
++.hosted-category {
++  font-family: var(--font-mono);
++  font-size: 0.72rem;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++  color: var(--text-dim);
++}
++.hosted-name {
++  margin: 0.4rem 0 0.75rem;
++  font-size: clamp(1.6rem, 2.6vw, 2rem);
++  letter-spacing: -0.035em;
++}
++.hosted-summary {
++  max-width: 62ch;
++  color: var(--text-muted);
++  font-size: 0.93rem;
++  line-height: 1.65;
++}
++
++.hosted-highlights {
++  display: grid;
++  gap: 0.55rem;
++  margin-top: 1.25rem;
++  list-style: none;
++}
++.hosted-highlights li {
++  display: flex;
++  align-items: flex-start;
++  gap: 0.6rem;
++  font-size: 0.9rem;
++  line-height: 1.5;
++}
++.hosted-highlights svg { flex-shrink: 0; margin-top: 0.15rem; color: var(--accent); }
++
++.hosted-action {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 0.75rem 1rem;
++  margin-top: auto;
++  padding-top: 1.75rem;
++}
++.hosted-action .btn:hover svg { transform: translate(2px, -2px); }
++.hosted-address {
++  font-family: var(--font-mono);
++  font-size: 0.8rem;
++  color: var(--text-dim);
++  overflow-wrap: anywhere;
++}
++.hosted-soon { color: var(--text-dim); font-size: 0.88rem; }
++
++@media (max-width: 960px) {
++  .hosted-card:only-child {
++    grid-template-columns: minmax(0, 1fr);
++    gap: 1.75rem;
++    padding: 1.25rem 1.25rem 1.6rem;
++  }
++  .hosted-body { padding: 0 0.35rem; }
++}
++
++@media (max-width: 760px) {
++  .hosted-grid { grid-template-columns: minmax(0, 1fr); }
++}
+diff --git a/src/components/Hosted.jsx b/src/components/Hosted.jsx
+new file mode 100644
+index 0000000..d125868
+--- /dev/null
++++ b/src/components/Hosted.jsx
+@@ -0,0 +1,82 @@
++import React from 'react';
++import { ArrowUpRight, Check, Clock } from 'lucide-react';
++import { HOSTED } from '../data/hosted';
++import { hostedAddress } from '../lib/hosted';
++import SectionHead from './SectionHead';
++import './Hosted.css';
++
++function HostedCard({ entry }) {
++  const address = hostedAddress(entry.url);
++  return (
++    <article className="card hosted-card reveal-on-scroll delay-100">
++      <img
++        className="hosted-shot"
++        src={entry.image.src}
++        alt={entry.image.alt}
++        width={entry.image.width}
++        height={entry.image.height}
++        loading="lazy"
++      />
++
++      <div className="hosted-body">
++        {address ? (
++          <span className="pill pill-accent hosted-status">
++            <span className="live-dot" aria-hidden="true" /> Open to everyone
++          </span>
++        ) : (
++          <span className="pill hosted-status">
++            <Clock size={12} aria-hidden="true" /> Opening soon
++          </span>
++        )}
++
++        <span className="hosted-category">{entry.category}</span>
++        <h3 className="hosted-name">{entry.name}</h3>
++        <p className="hosted-summary">{entry.summary}</p>
++
++        {entry.highlights && (
++          <ul className="hosted-highlights">
++            {entry.highlights.map((h) => (
++              <li key={h}><Check size={15} aria-hidden="true" /> {h}</li>
++            ))}
++          </ul>
++        )}
++
++        {address ? (
++          <div className="hosted-action">
++            <a href={address.href} target="_blank" rel="noreferrer" className="btn btn-primary">
++              Open {entry.name} <ArrowUpRight size={16} aria-hidden="true" />
++            </a>
++            <span className="hosted-address">{address.label}</span>
++          </div>
++        ) : (
++          <p className="hosted-action hosted-soon">The link will be here once it opens.</p>
++        )}
++      </div>
++    </article>
++  );
++}
++
++/**
++ * Things a visitor can open and use, as opposed to Projects, which explains
++ * the work and links to its code. Entries live in src/data/hosted.js.
++ */
++export default function Hosted() {
++  return (
++    <section id="hosted" className="hosted">
++      <div className="container">
++        <SectionHead
++          index="04"
++          label="Hosted"
++          title={<>Made to be <em>used</em></>}
++        >
++          Things I host for anyone to open and use, right in the browser. Projects is about
++          the work and its code; this is the part you can try.
++        </SectionHead>
++
++        <div className="hosted-grid">
++          {HOSTED.map((entry) => <HostedCard key={entry.id} entry={entry} />)}
++        </div>
++      </div>
++    </section>
++  );
++}
+diff --git a/src/components/Navbar.css b/src/components/Navbar.css
+index 92e1999..66f5485 100644
+--- a/src/components/Navbar.css
++++ b/src/components/Navbar.css
+@@ -135,6 +135,13 @@
+ 
+ .mobile-toggle { display: none; border-color: var(--border-strong); }
+ 
++/* Eight links are a tight fit just above the drawer's width */
++@media (min-width: 961px) and (max-width: 1080px) {
++  .nav-container { gap: 1rem; }
++  .nav-links a { padding: 0.45rem 0.5rem; font-size: 0.85rem; }
++  .brand-sub { display: none; }
++}
++
+ /* Mobile drawer ---------------------------------------------------------- */
+ @media (max-width: 960px) {
+   .mobile-toggle { display: grid; }
+diff --git a/src/components/Navbar.jsx b/src/components/Navbar.jsx
+index b9db365..fe7fb7e 100644
+--- a/src/components/Navbar.jsx
++++ b/src/components/Navbar.jsx
+@@ -8,6 +8,7 @@ const LINKS = [
+   { id: 'about', label: 'About' },
+   { id: 'experience', label: 'Experience' },
+   { id: 'projects', label: 'Projects' },
++  { id: 'hosted', label: 'Hosted' },
+   { id: 'skills', label: 'Stack' },
+   { id: 'education', label: 'Education' },
+   { id: 'contributions', label: 'Open Source' },
+diff --git a/src/components/Skills.jsx b/src/components/Skills.jsx
+index 85cb4b9..140650f 100644
+--- a/src/components/Skills.jsx
++++ b/src/components/Skills.jsx
+@@ -27,7 +27,7 @@ export default function Skills() {
+     <section id="skills" className="skills">
+       <div className="container">
+         <SectionHead
+-          index="04"
++          index="05"
+           label="Stack"
+           title={<>Tools of the <em>trade</em></>}
+         >
+diff --git a/src/data/hosted.js b/src/data/hosted.js
+new file mode 100644
+index 0000000..b5414af
+--- /dev/null
++++ b/src/data/hosted.js
+@@ -0,0 +1,36 @@
++// Things a visitor can open and use, for the Hosted section. This is not the
++// Projects list (src/data/projects.js), which explains the work and links to
++// its code: an entry belongs here only if anyone may open it. Private tools
++// stay out.
++//
++// To add one, add an entry and put its picture in public/previews/. One entry
++// fills the row; from two on they sit side by side.
++//
++// url:        the public https address. Leave it null until the site is online:
++//             the card then says "Opening soon" and links nowhere.
++// category:   what it is, in two to four words.
++// summary:    what a visitor does with it, not how it is built.
++// highlights: optional, up to three.
++// image:      a real picture of the thing itself, 1224 x 765 or the same shape.
++
++export const HOSTED = [
++  {
++    id: 'pixel-year',
++    name: 'Pixel Year',
++    url: null,
++    category: 'GitHub year in review',
++    summary:
++      'Type a GitHub username and watch its year play as a pixel art story, from the biggest month to the busiest day.',
++    highlights: [
++      'Every day is a lit window, the longest streak is a sky of lanterns, and the busiest day is a volcano',
++      'Works for any GitHub username, with nothing to install or sign up for',
++      'Pictures to save and share, sized for stories and posts',
++    ],
++    image: {
++      src: '/previews/pixel-year.webp',
++      width: 1224,
++      height: 765,
++      alt: 'Two Pixel Year screens: a white cat fox sitting on a big golden 2026 in front of a volcano at dusk, and the busiest day of the year, September 19, as the volcano erupting.',
++    },
++  },
++];
+diff --git a/src/lib/hosted.js b/src/lib/hosted.js
+new file mode 100644
+index 0000000..ca9579a
+--- /dev/null
++++ b/src/lib/hosted.js
+@@ -0,0 +1,16 @@
++/**
++ * Where a hosted entry opens, and the short form of that address to show, or
++ * null while it has no usable one. Only https counts, so an entry that isn't
++ * online yet, or a slip in the data, can't become a dead link on the page.
++ */
++export function hostedAddress(url) {
++  if (typeof url !== 'string') return null;
++  let parsed;
++  try {
++    parsed = new URL(url);
++  } catch {
++    return null;
++  }
++  if (parsed.protocol !== 'https:') return null;
++  return { href: parsed.href, label: (parsed.host + parsed.pathname).replace(/\/$/, '') };
++}
+diff --git a/src/lib/hosted.test.js b/src/lib/hosted.test.js
+new file mode 100644
+index 0000000..fb1547f
+--- /dev/null
++++ b/src/lib/hosted.test.js
+@@ -0,0 +1,49 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { stat } from 'node:fs/promises';
++import { HOSTED } from '../data/hosted.js';
++import { PROJECTS } from '../data/projects.js';
++import { hostedAddress } from './hosted.js';
++
++test('hostedAddress gives the link and a short label for an https address', () => {
++  assert.deepEqual(hostedAddress('https://example.com'), { href: 'https://example.com/', label: 'example.com' });
++  assert.deepEqual(hostedAddress('https://example.com/play/'), { href: 'https://example.com/play/', label: 'example.com/play' });
++});
++
++test('hostedAddress gives nothing to link to without a usable https address', () => {
++  for (const url of [null, undefined, '', 'soon', 'example.com', 'http://example.com', 'javascript:alert(1)']) {
++    assert.equal(hostedAddress(url), null, String(url));
++  }
++});
++
++test('every hosted entry has what its card shows', () => {
++  assert.ok(HOSTED.length > 0);
++  for (const entry of HOSTED) {
++    for (const field of ['id', 'name', 'category', 'summary']) {
++      assert.ok(entry[field]?.trim(), `${entry.id ?? 'an entry'} needs ${field}`);
++    }
++    assert.ok(entry.image.alt.trim(), `${entry.id} needs a picture description`);
++    assert.ok(entry.image.width > 0 && entry.image.height > 0, `${entry.id} needs its picture size`);
++  }
++});
++
++test('a hosted entry is either online with an https address or marked as not yet with null', () => {
++  for (const { id, url } of HOSTED) {
++    assert.ok(url === null || hostedAddress(url), `${id} has an address that can't be opened: ${url}`);
++  }
++});
++
++test('hosted ids are unique and none repeats a private project', () => {
++  const ids = HOSTED.map((entry) => entry.id);
++  assert.equal(new Set(ids).size, ids.length);
++  const privateIds = new Set(PROJECTS.filter((p) => p.group === 'private').map((p) => p.id));
++  assert.deepEqual(ids.filter((id) => privateIds.has(id)), []);
++});
++
++test('every hosted picture exists in public/', async () => {
++  for (const { id, image } of HOSTED) {
++    assert.match(image.src, /^\/previews\//, `${id} keeps its picture in public/previews/`);
++    const file = await stat(new URL(`../../public${image.src}`, import.meta.url));
++    assert.ok(file.isFile() && file.size > 0, `${image.src} should be a file`);
++  }
++});
+-- 
+2.43.0
+
