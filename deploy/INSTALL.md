@@ -6,7 +6,7 @@ It is one small program. It needs Node 20 or newer and nothing else, and writes 
 
 The repository has a `rast.toml`, so RAST knows how to run it: port `$PORT`, health check `/_/health`, no image to build, a heap of 192 MB at most, everything kept in memory only.
 
-1. Get the code into a folder that RAST can read: `git clone <this repository>`. RAST itself only fetches public repositories, so a private one comes as a folder.
+1. Get the code into a folder that RAST can read: `git clone <this repository>`. RAST itself only fetches public repositories, so a private one comes as a folder. The server needs a GitHub sign-in for that; if it has none, a read-only key under the repository's **Settings, Deploy keys** is enough.
 2. **New web app**, choose the folder, name it `pixel-year`, and set **Who can open it** to **Everyone with the address**. A domain only answers then.
 3. **Deploy.** RAST runs the tests, starts it and asks the health check. Without a token the front page and Enricko's year already work.
 4. **Domains:** connect `year.lufria.tech`. For another name, also add the variable `SITE` with it, like `https://pixels.example.com`.
