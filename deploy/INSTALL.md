@@ -9,7 +9,7 @@ The repository has a `rast.toml`, so RAST knows how to run it: port `$PORT`, hea
 1. Get the code into a folder that RAST can read: `git clone <this repository>`. RAST itself only fetches public repositories, so a private one comes as a folder. The server needs a GitHub sign-in for that; if it has none, a read-only key under the repository's **Settings, Deploy keys** is enough.
 2. **New web app**, choose the folder, name it `pixel-year`, and set **Who can open it** to **Everyone with the address**. A domain only answers then.
 3. **Deploy.** RAST runs the tests, starts it and asks the health check. Without a token the front page and Enricko's year already work.
-4. **Domains:** connect `year.lufria.tech`. For another name, also add the variable `SITE` with it, like `https://pixels.example.com`.
+4. **Domains:** connect `git-wrapper-2026.lufria.tech`. For another name, also add the variable `SITE` with it, like `https://pixels.example.com`.
 5. **Variables, Only in RAST:** add `GITHUB_TOKEN` with [a token that can only read public data](#the-github-token), then **Deploy changes**. RAST keeps it encrypted. It belongs nowhere else, not in a file of the project either.
 6. Open `/_/health` on the domain. It should say `"ok":true,"lookups":true`. Then try a few names.
 
@@ -18,7 +18,7 @@ To update: `git pull` in the folder, then **Deploy**.
 | Variable | |
 |---|---|
 | `GITHUB_TOKEN` | needed to look anyone up |
-| `SITE` | the public address, `https://year.lufria.tech` unless set |
+| `SITE` | the public address, `https://git-wrapper-2026.lufria.tech` unless set |
 | `HIDDEN` | names that asked not to be shown, with commas between them |
 | `NAMES_PER_HOUR` | new names everyone together can look up in an hour, `400` unless set |
 

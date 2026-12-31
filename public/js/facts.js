@@ -35,7 +35,7 @@ export function facts(data) {
   const langs = (data.languages ?? []).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   const all = langs.reduce((a, [, n]) => a + n, 0);
   return {
-    user: data.user, year, total: data.total, days, months, active,
+    user: data.user, year, total: data.total, days, months, active, face: data.face ?? null,
     // the busiest month: the later one when two are level
     month: ms.length ? { index: ms.at(-1), name: MONTHS[ms.at(-1)], count: best, share: best / Math.max(1, data.total) } : null,
     streak: streak > 0 ? { length: streak, from: streakEnd - streak + 1, to: streakEnd, text: streak === 1 ? shortDate(year, streakEnd) : `${shortDate(year, streakEnd - streak + 1)} to ${shortDate(year, streakEnd)}` } : null,

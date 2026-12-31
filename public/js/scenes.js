@@ -53,6 +53,7 @@ function headline(c, s, t, { kicker, value, colors = GOLD, label, note, drop = n
 }
 
 // --------------------------------------------------------------- the cat fox ---
+// Each leaves its place in c.cat, so that the page knows where to click.
 const TAILS = [TAIL0, TAIL1, TAIL2, TAIL1];
 /** Sitting, feet at (x, y), x its middle. */
 export function sitting(c, x, y, colors, t, { back = false, flip = false, scale = 1, shut = false } = {}) {
@@ -61,10 +62,12 @@ export function sitting(c, x, y, colors, t, { back = false, flip = false, scale 
   c.sprite(flip ? x - 13 * scale : x + 23 * scale, y - 20 * scale, tail, colors, { flip, scale });
   const blink = shut || (t % 4.3 > 4.1 && t > 1);
   c.sprite(x, y - 34 * scale, back ? BACK : blink ? SIT_SHUT : SIT, colors, { flip, scale });
+  c.cat = [x, y - 34 * scale, 28 * scale, 34 * scale];
 }
 export function sleeping(c, x, y, colors, t, scale = 1) {
   const rows = t % 3.4 < 1.9 ? SLEEP : SLEEP_IN;
   c.sprite(Math.round(x - 21 * scale), Math.round(y - rows.length * scale), rows, colors, { scale });
+  c.cat = [Math.round(x - 21 * scale), Math.round(y - rows.length * scale), rows[0].length * scale, rows.length * scale];
   for (let i = 0; i < 3; i++) {
     const a = ((t + i * 1.5) / 4.5) % 1, px = x - (19 + a * 9) * scale + Math.sin(a * 9) * 2, py = y - (17 + a * 24) * scale;
     if (a < 0.9) c.otext(px, py, a < 0.4 ? 'z' : 'Z', '#e8ecff', INK);
@@ -72,6 +75,7 @@ export function sleeping(c, x, y, colors, t, scale = 1) {
 }
 export function walking(c, x, y, colors, t, flip = false) {
   c.sprite(Math.round(x) - 27, Math.round(y) - 39, WALK[Math.floor(t * 7) % 4], colors, { flip });
+  c.cat = [Math.round(x) - 27, Math.round(y) - 39, 54, 39];
 }
 
 const layer = (s, paint) => { const c = new Canvas(s.w, s.h); paint(c); return c; };
@@ -443,6 +447,7 @@ function hours(s) {
     c.disc(cx, cy, r0 + 1, INK).disc(cx, cy, r0, night ? '#d9c9f5' : '#ffd45c').disc(cx - 1, cy - 1, r0 - 2, night ? '#f3ebff' : '#ffe9a0');
     if (night) for (const [x, y, k] of [[-0.55, -0.45, 0.16], [0.6, -0.2, 0.2], [-0.6, 0.35, 0.12]]) c.disc(cx + x * r0, cy + y * r0, k * r0, '#d9c9f5');
     if (night && f.hours.peak < 6) { const sc = { ...s.coat.small }; c.sprite(cx - 14, cy - 14, SIT.slice(0, 32), sc); } else c.sprite(cx - 14, cy - 15, t % 4.3 > 4.1 ? SIT_SHUT.slice(0, 32) : SIT.slice(0, 32), s.coat.small);
+    c.cat = [Math.round(cx) - 14, Math.round(cy) - 15, 28, 32];
     // twelve at the top with a moon, twelve at the foot with a sun
     c.otext(cx, cy - R - 14, '12', '#ffffff', INK, BODY, 0.5); c.otext(cx, cy + R + 7, '12', '#ffffff', INK, BODY, 0.5);
     c.disc(cx + 13, cy - R - 10, 3.6, '#d9c9f5').disc(cx + 15, cy - R - 11.5, 3, far.get(cx + 24, cy - R - 10));
@@ -632,6 +637,12 @@ function cups(s) {
 }
 
 // --------------------------------------------------------------- the card ---
+/** The profile photo in pixels, its top left at (x, y), as many rows as there is room for. */
+export function photo(c, x, y, { rows, colors }, room = rows.length) {
+  const from = Math.round((rows.length - Math.min(room, rows.length)) * 0.1); // what is cut comes off the foot, hardly off the hair
+  return c.sprite(x, y, rows.slice(from, from + room), colors);
+}
+
 /** The year on one card: what gets shared. Sized to the box it is given. */
 export function card(c, s, x, y, w, h, t = 99, url = '') {
   const f = s.f, wide = w > h * 1.25, p = 6;
@@ -647,11 +658,24 @@ export function card(c, s, x, y, w, h, t = 99, url = '') {
   const v = new Canvas(pw, ph);
   sky(v, SKIES.dusk, ph);
   if (wide) { if (ph > 110) fireworks(v, 41.2, { y: 0, h: ph * 0.3, every: 1.1, seed: 4, size: 0.7 }); } else {
-    volcano(v, pw * 0.18, ph, ph * 0.62, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
+    volcano(v, pw * (f.face ? 0.8 : 0.18), ph, ph * 0.62, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
     fireworks(v, 40 + (t > 90 ? 0.9 : t), { x: pw * 0.55, w: pw * 0.5, y: 0, h: ph * 0.75, every: 1.1, seed: 12, size: 0.8 });
   }
-  v.sprite(wide ? 0 : Math.round(pw / 2 - 40), wide ? Math.max(-7, ph - 96) : -5, PORTRAIT, { ...s.coat.portrait, '.': undefined });
   const px = x + p, py = y + p;
+  if (f.face && wide) { // the photo stands at the foot, and the cat and fox sits on its frame
+    const rows = Math.min(96, ph - 36), top = ph - rows;
+    photo(v, 0, top, f.face, rows);
+    v.rect(0, top - 3, pw, 1, INK).rect(0, top - 2, pw, 1, '#ffd98a').rect(0, top - 1, pw, 1, INK);
+    sitting(v, pw * 0.62, top - 2, s.coat.small, t);
+  } else if (f.face) { // or side by side
+    photo(v, 0, 0, f.face, ph);
+    v.rect(96, 0, 1, ph, INK).rect(97, 0, 1, ph, '#ffd98a').rect(98, 0, 1, ph, INK);
+    sitting(v, 98 + (pw - 98) * 0.42, ph - 1, s.coat.small, t);
+  } else {
+    v.sprite(wide ? 0 : Math.round(pw / 2 - 40), wide ? Math.max(-7, ph - 96) : -5, PORTRAIT, { ...s.coat.portrait, '.': undefined });
+    v.cat = [0, 0, pw, ph];
+  }
+  c.cat = [v.cat[0] + px, v.cat[1] + py, v.cat[2], v.cat[3]];
   c.rect(px - 1, py - 1, pw + 2, ph + 2, '#120b2b').paste(v, px, py);
   // words
   const lx = wide ? px + pw + 9 : x + p + 1, rw = wide ? x + w - p - 3 - lx : w - 2 * p - 2;

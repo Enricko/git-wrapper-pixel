@@ -7,7 +7,8 @@
 // no GitHub name can be.
 
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -26,6 +27,8 @@ import { screens } from './public/js/scenes.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png' };
+// The page's files have this in their address: after an update nobody gets new files mixed with kept old ones.
+const VERSION = (() => { const sum = createHash('sha256'); for (const f of ['style.css', ...readdirSync(path.join(PUBLIC, 'js')).sort().map((n) => `js/${n}`)]) sum.update(f).update(readFileSync(path.join(PUBLIC, f))); return `v-${sum.digest('hex').slice(0, 10)}`; })();
 const STATUS = { missing: 404, organization: 404, hidden: 404, invalid: 400, busy: 429, unavailable: 503 };
 const NEAR = /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i; // this machine and its own networks
 const HEADERS = {
@@ -84,7 +87,9 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
       try { where = decodeURIComponent(url.pathname); } catch { return send(400, 'text/plain', 'That address is broken.'); }
       const root = rootOf(req);
       if (root && (where === root || where.startsWith(`${root}/`))) where = where.slice(root.length) || '/'; // a proxy may take the path off or leave it on
-      const make = (o) => page({ year, origin: originOf(req), root, sample: { user: sample }, ...o });
+      const asOf = /^\/_\/(v-[0-9a-f]{10})\//.exec(where)?.[1];
+      if (asOf) where = `/_/${where.slice(asOf.length + 4)}`;
+      const make = (o) => page({ year, origin: originOf(req), root, base: `${root}/_/${VERSION}`, sample: { user: sample }, ...o });
 
       if (where === '/_/health') return send(200, TYPES['.json'], JSON.stringify({ ok: true, lookups: !!token }));
       if (where === '/') return send(200, 'text/html; charset=utf-8', make(), 'public, max-age=300');
@@ -104,7 +109,7 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
         const name = where.slice(3);
         if (!/^(?:js\/[a-z]+\.js|style\.css)$/.test(name)) return send(404, 'text/plain', 'Nothing here.');
         if (!files.has(name)) files.set(name, await readFile(path.join(PUBLIC, name)));
-        return send(200, TYPES[path.extname(name)], files.get(name), 'public, max-age=3600');
+        return send(200, TYPES[path.extname(name)], files.get(name), asOf === VERSION ? 'public, max-age=31536000, immutable' : 'no-cache');
       }
 
       const shot = /^\/([^/]+)\/(story|post|link)\.png$/.exec(where);

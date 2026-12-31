@@ -2,7 +2,7 @@
 
 Type a GitHub name and get its year as a pixel art story: every day a lit window, the biggest month as the tallest stone, the longest streak as sky lanterns, the busiest day as a volcano, the hours, the languages, the top repository, and one card to share.
 
-Every name gets its own cat and fox. The coat, the scarf and the eyes come from the letters of the name, so nobody's photo is used.
+The card has the person's GitHub profile photo as pixel art. A cat and fox walks through the story: it looks different on every visit, and a click on it brings another one.
 
 ## Run it
 
@@ -47,9 +47,9 @@ A fact that can't be had leaves its screen out. In a very busy year commit times
 
 ## Whose numbers they are
 
-Anyone can type anyone's name, so the site shows only what GitHub shows everyone, and less: no real name, photo, bio, place, email or commit message. Private repositories are dropped twice. People's pages ask search engines to stay away, looked-up names are not logged, and years are forgotten after 6 hours. To take someone off, add the name to `HIDDEN`.
+Anyone can type anyone's name, so the site shows only what GitHub shows everyone, and less: no real name, bio, place, email or commit message. The profile photo is fetched by the server and shown only as a drawing of 96 x 96 pixels in at most 22 colors; the photo itself and its address are never sent to visitors. Private repositories are dropped twice. People's pages ask search engines to stay away, looked-up names are not logged, and years are forgotten after 6 hours. To take someone off, add the name to `HIDDEN`.
 
-A lookup takes 2 to 9 requests to GitHub. One visitor can ask for 30 new names in 10 minutes.
+A lookup takes 2 to 9 requests to GitHub, and one for the photo, which goes without the token. One visitor can ask for 30 new names in 10 minutes.
 
 ## The song
 
@@ -57,6 +57,8 @@ An original chiptune, written as notes in `public/js/song.js` and played by the 
 
 ## How it is made
 
-`public/js` draws everything on a small canvas of whole pixels, in the browser and on the server alike: `canvas.js` (drawing and letters), `scenery.js` (sky, volcano, village), `scenes.js` (the screens), `coats.js` (the cat and fox of each name), `pictures.js` (share pictures), `song.js` and `sound.js` (the music), `ui.js` and `app.js` (the page). `lib/github.mjs` asks GitHub.
+`public/js` draws everything on a small canvas of whole pixels, in the browser and on the server alike: `canvas.js` (drawing and letters), `scenery.js` (sky, volcano, village), `scenes.js` (the screens), `coats.js` (the looks of the cat and fox), `pictures.js` (share pictures), `song.js` and `sound.js` (the music), `ui.js` and `app.js` (the page). `lib/github.mjs` asks GitHub, `lib/photo.mjs` reads a JPEG or PNG and `lib/face.mjs` draws it in pixels. A photo that can't be read leaves the big cat and fox on the card.
+
+The page's files have a `v-...` in their address that changes with them, so browsers and proxies can keep them and still get an update whole.
 
 Not connected to GitHub.

@@ -9,6 +9,8 @@ body { position: fixed; inset: 0; font: 16px/1.4 system-ui, sans-serif; color: #
   font-size: 16px; pointer-events: auto; cursor: pointer; appearance: none; -webkit-appearance: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
 #ui input { cursor: text; }
+#ui button, #ui a, #ui input { z-index: 1; }
+#ui #cat { z-index: 0; } /* it walks about, behind the other controls */
 #ui label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #ui [hidden] { display: none; }
 .quiet { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

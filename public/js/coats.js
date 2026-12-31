@@ -1,6 +1,6 @@
-// Every username gets its own cat and fox: a coat, a scarf and eyes picked
-// from the letters of the name. The same name always gets the same one, and
-// nobody's profile photo is needed.
+// The cat and fox comes in many looks: a coat, a scarf and eyes. A visitor
+// gets a random one and can click it for another. Pictures the server makes
+// take the look from the letters of the name, so a link's preview stays the same.
 
 import { PORTRAIT_COLORS } from './portrait.js';
 import { random } from './canvas.js';
@@ -33,6 +33,10 @@ const DARK = new Set(['ash', 'night', 'cocoa']);
 
 const OWN = { enricko: ['snow', 'grey', 'amber'] };
 
+const any = (o, not) => { const k = Object.keys(o).filter((x) => x !== not); return k[Math.floor(Math.random() * k.length)]; };
+/** A random look. After `last` always another coat and scarf, so that the change shows. */
+export const roll = (last = []) => [any(FUR, last[0]), any(SCARF, last[1]), any(EYES)];
+
 /** The three choices for a name. */
 export function pick(name) {
   const key = String(name).toLowerCase();
@@ -48,9 +52,9 @@ export function pick(name) {
   return [fur, scarf, from(EYES)];
 }
 
-/** Palettes for the small sprites and for the portrait. */
-export function coat(name) {
-  const [furName, scarfName, eyeName] = pick(name);
+/** Palettes for the small sprites and for the portrait, for a name or for a look. */
+export function coat(who) {
+  const [furName, scarfName, eyeName] = Array.isArray(who) ? who : pick(who);
   const f = FUR[furName], s = SCARF[scarfName], [eye, iris] = EYES[eyeName];
   const nose = DARK.has(furName) ? '#1c1430' : '#3a2a3c';
   return {

@@ -143,6 +143,14 @@ export function storyLayout(w, h, last, { canShare = true, canSave = true, links
 /** Where the music button is, but for the last screen, which has it in its rows. */
 export const soundBox = (w, story) => [w - 22, story ? 11 : 6, 17, 14];
 
+/** A burst of stars around the cat and fox when it changes: k from 0 to 1. */
+export function sparkle(c, [x, y, w, h], k) {
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2, far = 0.55 + k * 0.5 + (i % 3) * 0.08, px = x + w / 2 + Math.cos(a) * w * far, py = y + h / 2 + Math.sin(a) * h * far;
+    c.rect(px, py, k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1, i % 2 ? '#fff6d0' : '#ffc94d');
+  }
+}
+
 /** The bars along the top: one for each screen. */
 export function progress(c, n, at, share) {
   const w = Math.min(c.w - 12, 420), x0 = Math.round((c.w - w) / 2), gap = 2, bw = (w - gap * (n - 1)) / n;

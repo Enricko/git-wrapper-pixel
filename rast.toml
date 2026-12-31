@@ -6,6 +6,6 @@ build = ""
 test = "node --test"
 # RAST fills in x-real-ip and x-forwarded-prefix itself, never the visitor.
 # The heap limit keeps the app small, whatever App resources allow.
-start = "exec env SITE=\"${SITE:-https://year.lufria.tech}\" PROXY_HEADER=x-real-ip PREFIX_HEADER=x-forwarded-prefix node --max-old-space-size=192 server.mjs"
+start = "exec env SITE=\"${SITE:-https://git-wrapper-2026.lufria.tech}\" PROXY_HEADER=x-real-ip PREFIX_HEADER=x-forwarded-prefix node --max-old-space-size=192 server.mjs"
 health = "/_/health"
 dockerfile = false

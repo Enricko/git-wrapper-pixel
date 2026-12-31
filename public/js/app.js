@@ -2,12 +2,12 @@
 // controls in the same places as the drawn ones.
 
 import { Canvas } from './canvas.js';
-import { coat } from './coats.js';
+import { coat, roll } from './coats.js';
 import { facts } from './facts.js';
 import { picture } from './pictures.js';
 import { screens } from './scenes.js';
 import { Sound } from './sound.js';
-import { button, homeLayout, homeScreen, insets, measure, progress, soundBox, storyLayout, toast, waitScreen } from './ui.js';
+import { button, homeLayout, homeScreen, insets, measure, progress, soundBox, sparkle, storyLayout, toast, waitScreen } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const boot = JSON.parse($('boot').textContent);
@@ -32,6 +32,7 @@ let size, frame, image, mode = 'home', scene = null, at = 0, list = [], f = null
 let began = now(), held = 0, pausedAt = null, hot = null, down = null, message = '', note = null, focusSeen = false, dirty = true;
 let before = null, turnedAt = -9; // the last screen, while it gives way to the next
 let saver = null; // how files are saved inside a preview
+let look = roll(), rolledAt = -9; // the cat and fox: a random one, until it is clicked
 
 const still = () => calm.matches;
 const time = () => (still() ? 99 : (pausedAt ?? now()) - began - held);
@@ -65,23 +66,22 @@ function resize() {
 
 /** Build the screen for the present size and put the controls in their places. */
 function arrange() {
-  const s = { w: size.w, h: size.h, top: 0, bottom: 0, f, coat: coat(boot.sample?.user ?? 'enricko'), still: false };
+  const s = { w: size.w, h: size.h, top: 0, bottom: 0, f, coat: coat(look), still: false };
+  catAt = null;
   form.hidden = mode !== 'home'; nav.hidden = mode !== 'story';
   sound.scene(mode === 'story' ? list[at].id : mode);
   let music = soundBox(size.w, mode === 'story');
   if (mode === 'home') {
-    s.coat = coat(field.value.trim() || boot.sample?.user || 'enricko');
     const L = homeLayout(size.w, size.h, { sample: boot.sample?.user ?? 'Enricko' });
     scene = { s, L, paint: homeScreen(s, boot.year) };
     place(field, L.field.box); place($('go'), L.go.box); place($('sample'), L.sample.box);
     $('sample').textContent = L.sample.label; $('sample').hidden = !!message;
   } else if (mode === 'wait') {
-    s.coat = coat(waiting);
-    scene = { paint: waitScreen(s, waiting) };
+    scene = { s, paint: waitScreen(s, waiting) };
   } else {
     const last = at === list.length - 1;
-    Object.assign(s, insets(size.w, size.h, last), { coat: coat(f.user) });
-    scene = { paint: list[at].make(s) };
+    Object.assign(s, insets(size.w, size.h, last));
+    scene = { s, paint: list[at].make(s) };
     controls = storyLayout(size.w, size.h, last, { canShare: true, canSave: true, links: true, sound: sound.can });
     music = controls.find((b) => b.id === 'sound')?.box ?? music;
     controls = controls.filter((b) => b.id !== 'sound');
@@ -95,6 +95,22 @@ function arrange() {
   dirty = true;
 }
 let speaker = null;
+
+/** The cat and fox moves about, and the button on it goes along. */
+let catAt = null;
+function follow(box) {
+  const key = box ? box.join() : '';
+  if (key === catAt) return;
+  catAt = key;
+  $('cat').hidden = !box;
+  if (box) place($('cat'), box);
+}
+function another() {
+  look = roll(look); rolledAt = now(); ready = null; dirty = true;
+  if (scene?.s) scene.s.coat = coat(look);
+  say.textContent = `Another cat and fox: ${look[0]} fur, a ${look[1]} scarf, ${look[2]} eyes.`;
+  if (mode === 'story' && at === list.length - 1) prepare();
+}
 function nameSound() { $('sound').setAttribute('aria-label', sound.on && sound.playing ? 'Turn the music off' : 'Turn the music on'); }
 
 // Real buttons, one for each drawn one. They are kept while they still fit, so
@@ -204,7 +220,7 @@ function tidy(raw) {
 // ----------------------------------------------------------------- sharing ---
 function file(kind, id) {
   const site = boot.live ? `${(boot.origin || location.origin).replace(/^https?:\/\//, '')}/${f.user}` : '';
-  const { canvas: c, scale } = picture(f, kind, id, site), small = document.createElement('canvas'), big = document.createElement('canvas');
+  const { canvas: c, scale } = picture(f, kind, id, site, look), small = document.createElement('canvas'), big = document.createElement('canvas');
   small.width = c.w; small.height = c.h;
   small.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(c.px.buffer), c.w, c.h), 0, 0);
   big.width = c.w * scale; big.height = c.h * scale;
@@ -217,8 +233,8 @@ function file(kind, id) {
 // is drawn beforehand, once the card is on screen.
 let ready = null;
 function prepare() {
-  const who = f;
-  setTimeout(() => { if (f === who && mode === 'story' && boot.live && navigator.canShare) file('story').then((b) => { ready = { who, pic: new File([b], fileName('story'), { type: 'image/png' }) }; }, () => {}); }, 1200);
+  const who = f, as = look;
+  setTimeout(() => { if (f === who && look === as && mode === 'story' && boot.live && navigator.canShare) file('story').then((b) => { if (look === as) ready = { who, pic: new File([b], fileName('story'), { type: 'image/png' }) }; }, () => {}); }, 1200);
 }
 const fileName = (kind, id) => `${f.user.toLowerCase()}-${f.year}-${id && id !== 'card' ? `${id}-` : ''}${kind}.png`;
 
@@ -258,7 +274,7 @@ function act(id) {
   const does = {
     prev: () => step(-1), next: () => step(1), pause: () => { pause(pausedAt === null); drawControls(); },
     save: () => save('story', list[at].id), story: () => save('story'), post: () => save('post'), share, copy,
-    again: () => show(0), new: () => { field.value = ''; goHome(); field.focus(); },
+    again: () => show(0), new: () => { field.value = ''; look = roll(look); goHome(); field.focus(); },
   };
   does[id]?.();
 }
@@ -267,11 +283,11 @@ function act(id) {
 form.addEventListener('submit', (e) => { e.preventDefault(); open(field.value); });
 field.addEventListener('input', () => {
   if (message) { message = ''; arrange(); }
-  if (scene?.s) scene.s.coat = coat(tidy(field.value) || boot.sample?.user || 'enricko'); // the one on the roof becomes theirs
   dirty = true;
 });
 $('sample').addEventListener('click', () => open(boot.sample?.user ?? 'Enricko'));
-for (const el of [$('go'), $('sample'), $('sound'), field]) watch(el);
+$('cat').addEventListener('click', another);
+for (const el of [$('go'), $('sample'), $('sound'), $('cat'), field]) watch(el);
 const music = () => { if (sound.can) { sound.toggle(); tell(sound.on ? 'Music on' : 'Music off', 1.2); } };
 $('sound').addEventListener('click', music);
 // browsers allow sound only after a tap or a key: whichever comes first starts it
@@ -321,9 +337,13 @@ function draw(stamp) {
   last = stamp; dirty = false;
   const t = time(), focused = focusSeen ? document.activeElement?.id : null;
   sound.hush(mode === 'story' && pausedAt !== null && (!press || now() - press.t > 0.35));
+  frame.cat = null;
   if (mode === 'home') scene.paint(frame, still() ? 99 : t, scene.L, { text: field.value, focus: document.activeElement === field, hot, down, message, focused });
   else scene.paint(frame, still() && mode === 'wait' ? now() : t);
   if (before) { const k = (now() - turnedAt) / TURN; if (k < 1) frame.dissolve(before, k); else before = null; }
+  follow(frame.cat);
+  if (frame.cat && focused === 'cat') frame.frame(frame.cat[0] - 2, frame.cat[1] - 2, frame.cat[2] + 4, frame.cat[3] + 4, '#ffffff');
+  if (frame.cat && !still() && now() - rolledAt < 0.45) sparkle(frame, frame.cat, (now() - rolledAt) / 0.45);
   if (mode === 'story') {
     const secs = list[at].secs, end = Number.isFinite(secs);
     if (list.length > 1) progress(frame, list.length, at, end ? (still() ? 1 : Math.min(1, t / secs)) : 1);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { coat, pick } from '../public/js/coats.js';
+import { coat, pick, roll } from '../public/js/coats.js';
 import { facts, levels, sentence } from '../public/js/facts.js';
 import { SIZES, picture, stage } from '../public/js/pictures.js';
 import { screens } from '../public/js/scenes.js';
@@ -12,8 +12,11 @@ import { Canvas } from '../public/js/canvas.js';
 import { insets, homeLayout, measure, storyLayout } from '../public/js/ui.js';
 import { hoursOf, lookUp } from '../lib/github.mjs';
 import { Queue, Store, Turnstile } from '../lib/store.mjs';
+import { decode } from '../lib/photo.mjs';
+import { drawn } from '../lib/face.mjs';
+import { png } from '../lib/png.mjs';
 import { site } from '../server.mjs';
-import { github, repo } from './fake.mjs';
+import { JPEG, github, repo } from './fake.mjs';
 
 const flat = (set = {}) => { const d = new Array(365).fill(0); for (const [k, v] of Object.entries(set)) d[k] = v; return d; };
 const token = 't';
@@ -60,7 +63,7 @@ test('private repositories never get through, copies count once', async () => {
   assert.equal(y.newRepos, 1); assert.equal(y.private, 7);
   assert.ok(!JSON.stringify(y).includes('secret'));
   assert.ok(calls.every((c) => !JSON.stringify(c.variables).includes('secret')));
-  assert.ok(!/message|email|avatar|bio|location/i.test(calls.map((c) => c.query).join()));
+  assert.ok(!/message|email|bio|location/i.test(calls.map((c) => c.query).join()));
 });
 
 test('a very busy year is read in part and says so', async () => {
@@ -102,7 +105,48 @@ test('every name keeps its coat, and Enricko has his own', () => {
   for (let i = 0; i < 500; i++) assert.notDeepEqual(pick(`user${i}`).slice(0, 2), ['snow', 'grey']);
 });
 
+test('a visitor gets any cat and fox, and always another one after a click', () => {
+  let look = roll();
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) { const next = roll(look); assert.notEqual(next[0], look[0]); assert.notEqual(next[1], look[1]); assert.deepEqual(coat(next).name, next); look = next; seen.add(next.join()); }
+  assert.ok(seen.size > 100);
+});
+
+test('photos are read as they are: JPEG and PNG, and nothing else', () => {
+  const near = (got, want) => got.every((v, i) => Math.abs(v - want[i]) < 14), at = (p, x, y) => [...p.rgb.subarray((y * p.w + x) * 3, (y * p.w + x) * 3 + 3)];
+  const p = decode(JPEG);
+  assert.deepEqual([p.w, p.h], [32, 32]);
+  for (const [x, y, c] of [[5, 5, [208, 48, 48]], [26, 5, [48, 160, 80]], [5, 26, [48, 80, 192]], [26, 26, [240, 224, 160]]]) assert.ok(near(at(p, x, y), c), `${x},${y}: ${at(p, x, y)}`);
+  const c = new Canvas(20, 20).rect(0, 0, 20, 20, '#102030').rect(10, 0, 10, 20, '#e0a060'), q = decode(png(c, 2)); // few colors
+  assert.deepEqual([q.w, at(q, 3, 3), at(q, 33, 30)], [40, [16, 32, 48], [224, 160, 96]]);
+  const many = new Canvas(20, 20); many.px.forEach((_, i) => { many.px[i] = (0xff000000 | (i * 641)) >>> 0; }); // more than fit a palette
+  assert.deepEqual(at(decode(png(many)), 7, 9), [(187 * 641) & 255, ((187 * 641) >> 8) & 255, ((187 * 641) >> 16) & 255]);
+  const later = Buffer.from(JPEG); later[later.indexOf(Buffer.from([0xff, 0xc0])) + 1] = 0xc2; // progressive
+  const huge = Buffer.from(png(c)); huge.writeUInt32BE(60000, 16);
+  for (const odd of [later, huge, JPEG.subarray(0, 60), png(c).subarray(0, 50), Buffer.from('GIF89a'), Buffer.from('<svg/>'), Buffer.alloc(0)]) assert.throws(() => decode(odd));
+});
+
+test('a face is 96 x 96 in a few colors, whatever the photo', () => {
+  for (const [w, h] of [[192, 192], [40, 40], [300, 90], [1, 1]]) {
+    const f = drawn({ w, h, rgb: Uint8Array.from({ length: w * h * 3 }, (_, i) => (i * i * 7) & 255) }), used = new Set(f.rows.join(''));
+    assert.equal(f.rows.length, 96); assert.ok(f.rows.every((r) => r.length === 96));
+    assert.ok(Object.keys(f.colors).length <= 22); assert.ok([...used].every((l) => /^#[0-9a-f]{6}$/.test(f.colors[l])));
+  }
+});
+
+test('the photo comes from GitHub alone, without the token, and only its drawing goes out', async () => {
+  const { fetch, photos } = github({ ann: { login: 'ann', days: flat({ 3: 2 }), photo: JPEG }, bob: { login: 'bob', days: flat({ 3: 2 }) }, eve: { login: 'eve', days: flat({ 3: 2 }), photo: JPEG, photoAt: 'https://avatars.githubusercontent.com.evil.example/u/eve?s=192' }, odd: { login: 'odd', days: flat({ 3: 2 }), photo: Buffer.from('not a photo') } });
+  const ann = await lookUp('ann', 2026, { token: 'sekrit-token', fetch });
+  assert.equal(ann.face.rows.length, 96);
+  assert.equal(photos.length, 1); assert.ok(!JSON.stringify(photos).toLowerCase().includes('authorization')); assert.ok(!JSON.stringify(photos).includes('sekrit'));
+  assert.ok(!/avatars|https?:/.test(JSON.stringify(ann)));
+  for (const who of ['bob', 'eve', 'odd']) { const y = await lookUp(who, 2026, { token, fetch }); assert.equal(y.face, null); assert.equal(y.total, 2); }
+  assert.ok(photos.every((p) => p.url.startsWith('https://avatars.githubusercontent.com/')));
+});
+
+const FACE = drawn(decode(JPEG));
 const PEOPLE = {
+  photo: { user: 'p', total: 40, days: new Array(365).fill(1), face: FACE, pulls: 3, newRepos: 1, commits: { hours: new Array(24).fill(3), read: 72 }, languages: [['Rust', 9]], top: { owner: 'p', name: 'x', commits: 9, stars: 1, language: 'Rust' } },
   new: { user: 'n', total: 1, days: flat({ 362: 1 }) },
   quiet: { user: 'q', total: 0, days: flat() },
   busy: { user: 'a-really-long-github-username-of-39-chr', total: 99999, days: new Array(365).fill(274), pulls: 1843, issues: 1204, reviews: 2210, newRepos: 48, commits: { hours: new Array(24).fill(80), read: 1920, capped: true }, languages: [['Jupyter Notebook', 9], ['X', 8], ['Emacs Lisp', 7], ['C', 6], ['D', 5], ['E', 1]], top: { owner: 'some-very-long-organisation', name: 'kubernetes-operator-framework-for-everything', commits: 40123, stars: 123456, language: null } },
@@ -115,6 +159,30 @@ for (const [name, p] of Object.entries(PEOPLE)) test(`every screen draws at ever
     for (const t of [0, 0.4, 1.3, 2.7, 9]) { const c = new Canvas(w, h); paint(c, t); assert.ok(!c.px.includes(0), `${one.id} leaves a hole at ${w}x${h}, ${t}s`); }
   }
   for (const kind of Object.keys(SIZES)) for (const { id } of list) { const { canvas, scale } = picture(f, kind, id, 'example.com/x'); assert.deepEqual([canvas.w * scale, canvas.h * scale], { story: [1080, 1920], post: [1080, 1350], link: [1200, 630] }[kind]); assert.ok(!canvas.px.includes(0)); }
+});
+
+test('the cat and fox can be found and changed on every screen', () => {
+  for (const face of [FACE, null]) {
+    const f = facts({ year: 2026, ...PEOPLE.photo, face });
+    for (const [w, h] of [[195, 422], [480, 270]]) for (const [i, one] of screens(f).entries()) {
+      const { top, bottom } = insets(w, h, i === screens(f).length - 1), s = stage(f, w, h, top, bottom, false, ['snow', 'red', 'blue']), paint = one.make(s), a = new Canvas(w, h), b = new Canvas(w, h), at = one.id === 'days' ? 5 : 9;
+      paint(a, at); s.coat = coat(['night', 'gold', 'green']); paint(b, at);
+      const [x, y, cw, ch] = a.cat;
+      assert.ok(x + cw > 0 && x < w && y + ch > 0 && y < h && cw * ch > 400, `${one.id}: ${a.cat}`);
+      let inside = 0, all = 0;
+      a.px.forEach((c, k) => { if (c === b.px[k]) return; all++; const px = k % w, py = Math.floor(k / w); if (px >= x - 16 && px < x + cw + 16 && py >= y - 2 && py < y + ch + 2) inside++; });
+      assert.ok(all > 60 && inside === all, `${one.id} at ${w}x${h}: ${inside} of ${all}`);
+    }
+  }
+});
+
+test("the page's files are kept for good under this version's address, and only there", async () => {
+  const handle = site({}), base = /src="(\/_\/v-[0-9a-f]{10})\/js\/app\.js"/.exec(String((await ask(handle, '/')).body))[1];
+  for (const file of ['/js/app.js', '/js/scenes.js', '/style.css']) { const r = await ask(handle, base + file); assert.equal(r.status, 200); assert.match(r.head['Cache-Control'], /immutable/); }
+  assert.equal((await ask(handle, '/_/js/app.js')).head['Cache-Control'], 'no-cache');
+  assert.equal((await ask(handle, '/_/v-0000000000/js/app.js')).head['Cache-Control'], 'no-cache');
+  assert.equal((await ask(handle, `${base}/icon.png`)).status, 200);
+  for (const odd of ['/js/../server.mjs', '/../../server.mjs', '/js/nothing.js']) assert.ok((await ask(handle, base + odd)).status >= 400, odd);
 });
 
 test('controls stay on the screen and are big enough to tap', () => {
@@ -167,7 +235,7 @@ test('the site can live under a path, whether or not the proxy takes it off', as
     const page = String((await ask(handle, `${at}/ann`)).body);
     assert.match(page, /<link rel="canonical" href="https:\/\/example\.com\/things\/pixel-year\/Ann">/);
     assert.match(page, /content="https:\/\/example\.com\/things\/pixel-year\/Ann\/link\.png"/);
-    assert.match(page, /src="\/things\/pixel-year\/_\/js\/app\.js"/); assert.match(page, /"root":"\/things\/pixel-year"/);
+    assert.match(page, /src="\/things\/pixel-year\/_\/v-[0-9a-f]{10}\/js\/app\.js"/); assert.match(page, /"root":"\/things\/pixel-year"/);
     for (const [path, status] of [['/', 200], ['/_/js/song.js', 200], ['/_/year/ann.json', 200], ['/ann/link.png', 200], ['/_/../server.mjs', 400]]) assert.equal((await ask(handle, at + path)).status, status, at + path);
   }
   assert.equal((await ask(handle, '/things/pixel-year')).status, 200);
@@ -183,7 +251,7 @@ test('the token can come from a file, as systemd hands it over', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'pixel-year-'));
   writeFileSync(path.join(dir, 'github-token'), 'from-a-file\n');
   let sent;
-  const { fetch } = github({ ann: { login: 'Ann', days: flat({ 3: 2 }) } }), spy = (u, o) => { sent = o.headers.Authorization; return fetch(u, o); };
+  const { fetch } = github({ ann: { login: 'Ann', days: flat({ 3: 2 }) } }), spy = (u, o) => { if (o.method === 'POST') sent = o.headers.Authorization; return fetch(u, o); };
   for (const env of [{ CREDENTIALS_DIRECTORY: dir }, { GITHUB_TOKEN_FILE: path.join(dir, 'github-token') }]) { sent = null; assert.equal((await ask(site(env, { fetch: spy }), '/_/year/ann.json')).status, 200); assert.equal(sent, 'Bearer from-a-file'); }
   rmSync(dir, { recursive: true });
 });
@@ -213,11 +281,11 @@ test('a proxy can say which path it took off, and nothing odd gets into the page
   const { fetch } = github({ ann: { login: 'Ann', days: flat({ 3: 2 }) } });
   const handle = site({ GITHUB_TOKEN: token, SITE: 'https://year.example.com', PREFIX_HEADER: 'x-forwarded-prefix' }, { fetch });
   const page = async (prefix) => String((await ask(handle, '/ann', prefix ? { 'x-forwarded-prefix': prefix } : {})).body);
-  assert.match(await page('/app/pixel-year'), /src="\/app\/pixel-year\/_\/js\/app\.js"/);
+  assert.match(await page('/app/pixel-year'), /src="\/app\/pixel-year\/_\/v-[0-9a-f]{10}\/js\/app\.js"/);
   assert.match(await page('/app/pixel-year'), /href="https:\/\/year\.example\.com\/Ann"/); // what people share stays the site's own address
-  for (const odd of [null, '"><script>', '//evil.example', '/a b']) assert.match(await page(odd), /src="\/_\/js\/app\.js"/);
+  for (const odd of [null, '"><script>', '//evil.example', '/a b']) assert.match(await page(odd), /src="\/_\/v-[0-9a-f]{10}\/js\/app\.js"/);
   const without = site({ GITHUB_TOKEN: token }, { fetch });
-  assert.match(String((await ask(without, '/ann', { 'x-forwarded-prefix': '/app/x' })).body), /src="\/_\/js\/app\.js"/);
+  assert.match(String((await ask(without, '/ann', { 'x-forwarded-prefix': '/app/x' })).body), /src="\/_\/v-[0-9a-f]{10}\/js\/app\.js"/);
 });
 
 test('a proxy that hides its visitors does not make them share one small limit', async () => {
