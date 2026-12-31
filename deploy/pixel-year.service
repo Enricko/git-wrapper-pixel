@@ -1,0 +1,49 @@
+# Pixel Year as a small, fenced-in service. See deploy/INSTALL.md.
+[Unit]
+Description=Pixel Year
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/pixel-year
+ExecStart=/usr/bin/node server.mjs
+EnvironmentFile=/etc/pixel-year/settings
+# systemd reads the token as root and hands it to this service alone
+LoadCredential=github-token:/etc/pixel-year/github-token
+Restart=on-failure
+RestartSec=3
+
+# It may use what is left over. Everything else on the machine goes first.
+CPUWeight=20
+CPUQuota=50%
+IOWeight=20
+Nice=10
+MemoryHigh=250M
+MemoryMax=300M
+TasksMax=50
+
+# It runs as a user of its own and can write nowhere.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

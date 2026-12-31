@@ -1,0 +1,72 @@
+// The pictures people share: a story, a post and the preview a link shows.
+
+import { BIG, BODY, Canvas, HUGE, capHeight, fit, width } from './canvas.js';
+import { PORTRAIT } from './portrait.js';
+import { SKIES, fireworks, ridge, sky, starfield, twinkle, volcano } from './scenery.js';
+import { coat } from './coats.js';
+import { count, many } from './facts.js';
+import { screens } from './scenes.js';
+
+export const SIZES = { // pixels drawn, and how many times each one is enlarged
+  story: { w: 180, h: 320, scale: 6, top: 42, bottom: 58 }, // 1080 x 1920, clear of the app's own buttons
+  post: { w: 180, h: 225, scale: 6, top: 5, bottom: 19 },   // 1080 x 1350
+  link: { w: 240, h: 126, scale: 5 },                       // 1200 x 630
+};
+
+export const stage = (f, w, h, top, bottom, still = false) => ({ w, h, top, bottom, f, coat: coat(f.user), still });
+
+/** One picture. id is the screen it shows; the card when left out. */
+export function picture(f, kind, id = 'card', site = '') {
+  const size = SIZES[kind];
+  if (kind === 'link') return { canvas: linkCard(f, size), scale: size.scale };
+  const all = screens(f), one = all.find((x) => x.id === id) ?? all.at(-1);
+  const c = new Canvas(size.w, size.h);
+  one.make(stage(f, size.w, size.h, size.top, size.bottom, true))(c, 99);
+  const line = site ? fit(site, size.w - 12) : 'Pixel Year';
+  const x = one.id === 'days' ? Math.min(size.w / 2, 114 - width(line, BODY) / 2) : size.w / 2; // the cat walks on the right there
+  c.otext(x, kind === 'story' ? size.h - 50 : size.h - 13, line, '#fff3c4', '#1a1233', BODY, 0.5);
+  return { canvas: c, scale: size.scale };
+}
+
+function linkCard(f, { w, h }) {
+  const c = new Canvas(w, h), ink = '#1a1233';
+  sky(c, SKIES.dusk, h);
+  twinkle(c, starfield(w, 60, 5, 170).filter((s) => s.x < 100), 0, '#ffe9d6', '#a07fc0');
+  volcano(c, 34, h - 8, 62, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
+  ridge(c, h - 2, { rise: 12, wave: 50, seed: 3, color: '#4d3568', edge: '#8f5a8f' });
+  fireworks(c, 41.3, { x: 0, w: 60, y: 0, h: 60, every: 1.2, seed: 4, size: 0.8 });
+  c.sprite(2, h - 96, PORTRAIT, { ...coat(f.user).portrait, '.': undefined });
+  const x = 104, room = w - x - 6;
+  c.rrect(x - 6, 7, w - x + 2, h - 14, ink, 3).rrect(x - 5, 8, w - x, h - 16, '#ffd98a', 3).rrect(x - 4, 9, w - x - 2, h - 18, '#241a4f', 2);
+  const mid = x - 4 + (w - x - 2) / 2;
+  const nf = width(f.user, BIG) <= room - 4 ? BIG : BODY;
+  let y = 16;
+  c.title(mid, y, fit(f.user, room - 4, nf), ['#ffffff', '#bdeef0', '#5fb9cf'], { font: nf, edge: ink });
+  y += capHeight(nf) + 9;
+  if (f.total) {
+    const big = count(f.total), hf = width(big, HUGE) <= room - 6 ? HUGE : BIG;
+    c.title(mid, y, big, ['#fff6d0', '#ffc94d', '#f08a3c'], { font: hf, edge: ink, drop: '#7a3a5c' });
+    y += capHeight(hf) + 13;
+    c.ctext(mid, y, f.total === 1 ? 'contribution' : 'contributions', '#ffffff');
+    c.ctext(mid, y + 11, `in ${f.year}`, '#ffffff');
+    if (f.streak?.length > 1 && y + 33 < h - 10) c.ctext(mid, y + 25, `${many(f.streak.length, 'day')} in a row`, '#b8a8e8');
+  } else {
+    c.title(mid, y + 8, 'A quiet', ['#fff6d0', '#ffc94d', '#f08a3c'], { font: BIG, edge: ink }); c.title(mid, y + 28, String(f.year), ['#fff6d0', '#ffc94d', '#f08a3c'], { font: BIG, edge: ink });
+  }
+  return c;
+}
+
+/** The preview for the front page, with nobody's numbers on it. */
+export function frontPicture(year, names = ['octo', 'fennec', 'mika', 'juno']) {
+  const { w, h, scale } = SIZES.link, c = new Canvas(w, h), ink = '#1a1233';
+  sky(c, SKIES.dusk, h);
+  twinkle(c, starfield(w, 60, 5, 150), 0, '#ffe9d6', '#a07fc0');
+  volcano(c, 120, h - 6, 74, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
+  ridge(c, h - 2, { rise: 12, wave: 50, seed: 3, color: '#4d3568', edge: '#8f5a8f' });
+  fireworks(c, 41.3, { x: 0, w: 70, y: 0, h: 50, every: 1.2, seed: 4 }); fireworks(c, 41.9, { x: 170, w: 70, y: 0, h: 50, every: 1.2, seed: 8 });
+  names.slice(0, 2).forEach((n, i) => c.sprite(i ? w - 76 : -20, h - 74, PORTRAIT, { ...coat(n).portrait, '.': undefined }, { flip: !!i }));
+  c.title(w / 2, 14, 'PIXEL YEAR', ['#fff6d0', '#ffc94d', '#f08a3c'], { font: BIG, edge: ink, drop: '#7a3a5c' });
+  c.title(w / 2, 40, String(year), ['#ffffff', '#bdeef0', '#5fb9cf'], { font: HUGE, edge: ink, drop: '#3a2a7a' });
+  c.otext(w / 2, 83, 'any GitHub name,', '#ffffff', ink, BODY, 0.5); c.otext(w / 2, 94, 'one year, in pixels', '#ffffff', ink, BODY, 0.5);
+  return { canvas: c, scale };
+}

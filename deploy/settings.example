@@ -1,0 +1,13 @@
+# Copy to /etc/pixel-year/settings. The GitHub token does not go in here.
+
+# The site's own address. It may have a path, like https://example.com/pixel-year
+SITE=https://pixelyear.example.com
+PORT=8090
+HOST=127.0.0.1
+
+# The header that carries the visitor's address: cf-connecting-ip behind a
+# Cloudflare Tunnel, x-real-ip behind nginx or Caddy when they set it
+PROXY_HEADER=cf-connecting-ip
+
+# Names that asked not to be shown, with commas between them
+HIDDEN=
