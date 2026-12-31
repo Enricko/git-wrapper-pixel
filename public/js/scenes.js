@@ -2,7 +2,7 @@
 // moment t (in seconds since it opened), in the browser and on the server.
 
 import { BIG, BODY, Canvas, GIANT, HUGE, MINI, bayer, capHeight, fit, hex, mix, plain, random, tone, width, wrap } from './canvas.js';
-import { BACK, SIT, SIT_SHUT, SLEEP, SLEEP_IN, TAIL0, TAIL1, TAIL2, WALK } from './catfox.js';
+import { UP } from './catfox.js';
 import { PORTRAIT } from './portrait.js';
 import { CUP, METAL } from './trophies.js';
 import { SKIES, cloud, cone, fireworks, joglo, lantern, moon, paddies, palm, plume, ridge, sky, starfield, trees, twinkle, volcano } from './scenery.js';
@@ -53,26 +53,41 @@ function headline(c, s, t, { kicker, value, colors = GOLD, label, note, drop = n
 }
 
 // --------------------------------------------------------------- the cat fox ---
-const TAILS = [TAIL0, TAIL1, TAIL2, TAIL1];
+// Each leaves its place in c.cat, so that the page knows where to click.
 /** Sitting, feet at (x, y), x its middle. */
 export function sitting(c, x, y, colors, t, { back = false, flip = false, scale = 1, shut = false } = {}) {
   x = Math.round(x) - 14 * scale; y = Math.round(y);
-  const beat = (t * 1.25) % 4, tail = TAILS[beat < 1.7 ? 0 : beat < 2.1 ? 1 : beat < 3.4 ? 2 : 3];
+  const beat = (t * 1.25) % 4, { art } = colors, tail = art.TAILS[beat < 1.7 ? 0 : beat < 2.1 ? 1 : beat < 3.4 ? 2 : 1];
   c.sprite(flip ? x - 13 * scale : x + 23 * scale, y - 20 * scale, tail, colors, { flip, scale });
   const blink = shut || (t % 4.3 > 4.1 && t > 1);
-  c.sprite(x, y - 34 * scale, back ? BACK : blink ? SIT_SHUT : SIT, colors, { flip, scale });
+  c.sprite(x, y - (34 + UP) * scale, back ? art.BACK : blink ? art.SHUT : art.SIT, colors, { flip, scale });
+  c.cat = [x, y - 34 * scale, 28 * scale, 34 * scale];
 }
 export function sleeping(c, x, y, colors, t, scale = 1) {
-  const rows = t % 3.4 < 1.9 ? SLEEP : SLEEP_IN;
+  const rows = t % 3.4 < 1.9 ? colors.art.SLEEP : colors.art.SLEEP_IN;
   c.sprite(Math.round(x - 21 * scale), Math.round(y - rows.length * scale), rows, colors, { scale });
+  c.cat = [Math.round(x - 21 * scale), Math.round(y - rows.length * scale), rows[0].length * scale, rows.length * scale];
   for (let i = 0; i < 3; i++) {
     const a = ((t + i * 1.5) / 4.5) % 1, px = x - (19 + a * 9) * scale + Math.sin(a * 9) * 2, py = y - (17 + a * 24) * scale;
     if (a < 0.9) c.otext(px, py, a < 0.4 ? 'z' : 'Z', '#e8ecff', INK);
   }
 }
 export function walking(c, x, y, colors, t, flip = false) {
-  c.sprite(Math.round(x) - 27, Math.round(y) - 39, WALK[Math.floor(t * 7) % 4], colors, { flip });
+  c.sprite(Math.round(x) - 27, Math.round(y) - 39 - UP, colors.art.WALK[Math.floor(t * 7) % 4], colors, { flip });
+  c.cat = [Math.round(x) - 27, Math.round(y) - 39, 54, 39];
 }
+
+// ------------------------------------------------------------------- times ---
+// When things happen, on the beat of the music (0.375 seconds). cues.js puts a sound to them.
+export const COVER = { walk: 1.125, hop: 2.625, land: 3 };
+export const WINDOWS = { from: 0.375, secs: 2.625 };
+export const GARDEN = { tree: (i) => 0.375 + i * 0.1875, walk: 0.375, bloom: 3 };
+export const LANTERNS = { from: 0.375, secs: 2.625, at: (i, n) => 0.375 + (i / n) * 2.625 };
+export const VOLCANO = { rumble: 1.5, boom: 3 };
+export const HOURS = { from: 0.375, step: 0.046875, peak: 1.5 };
+export const BOOKS = { at: (i) => 0.375 + i * 0.1875, secs: 0.1875 };
+export const ARCADE = { from: 0.75, secs: 1.5 };
+export const CUPS = { at: (i) => 0.375 + i * 0.1875 };
 
 const layer = (s, paint) => { const c = new Canvas(s.w, s.h); paint(c); return c; };
 /** Stars only where the sky is open, and none beside the words. */
@@ -179,10 +194,10 @@ function cover(s) {
       }
     }
     // the cat and fox walks in and hops up
-    const spot = left + width(mark, font) * (font === GIANT ? 0.655 : 0.62), top = ty + 1, go = clamp((t - 1) / 1.6);
+    const spot = left + width(mark, font) * (font === GIANT ? 0.655 : 0.62), top = ty + 1, go = clamp((t - COVER.walk) / (COVER.hop - COVER.walk));
     if (go > 0 && go < 1) walking(c, -20 + (left - 14 + 20) * go, base + 22, s.coat.small, t);
     else if (go >= 1) {
-      const j = clamp((t - 2.6) / 0.55), x = left - 14 + (spot - left + 14) * j, yy = base + 22 + (top - base - 22) * ease(j) - Math.sin(j * Math.PI) * 26;
+      const j = clamp((t - COVER.hop) / (COVER.land - COVER.hop)), x = left - 14 + (spot - left + 14) * j, yy = base + 22 + (top - base - 22) * ease(j) - Math.sin(j * Math.PI) * 26;
       if (j < 1) walking(c, x, yy, s.coat.small, 0); else sitting(c, spot, top, s.coat.small, t - 3.1);
     }
   };
@@ -234,7 +249,7 @@ function town(s) {
   return (c, t) => {
     c.copy(far);
     twinkle(c, stars, t);
-    const run = clamp((t - 0.5) / 2.4), upto = ease(run) * f.days.length;
+    const run = clamp((t - WINDOWS.from) / WINDOWS.secs), upto = ease(run) * f.days.length;
     let sum = 0;
     for (const w of spots) {
       const on = w.i < upto;
@@ -254,73 +269,94 @@ function town(s) {
   };
 }
 
-/** Twelve stones, as high as each month; it hops to the highest. */
-function stones(s) {
+/** One tree. u is how big its month was, k how far it has grown, b how far it is in blossom. */
+function tree(c, x, base, { tall, wide, u, seed }, k, b, t) {
+  if (k <= 0) return;
+  c.rect(x - 4, base - 1, 9, 2, '#3a2a3f').rect(x - 3, base - 2, 7, 1, '#5a4050'); // the bed
+  if (u <= 0) return; // nothing grew that month
+  if (u < 0.07) { // only a sprout
+    const h = Math.round(5 * k);
+    c.rect(x, base - 1 - h, 1, h, '#7fd07a'); if (k > 0.7) c.rect(x - 2, base - 2 - h, 2, 2, '#9be88a').rect(x + 1, base - 3 - h, 2, 2, '#5fb86a');
+    return;
+  }
+  const h = tall * k, r = wide * k, cy = base - h + r, rnd = random(seed), sway = Math.sin(t * 1.1 + seed) * (0.4 + r / 30);
+  for (let j = 0; j < h - r * 0.8; j++) { const w = Math.max(1, (1 + r * 0.16) * (1.25 - j / h)); c.rect(x - w / 2 + 0.5, base - 2 - j, w, 1, '#6a4650').rect(x - w / 2 + 0.5, base - 2 - j, 1, 1, '#9a6a66'); }
+  const lumps = [[0, 0, 0.78]], n = r > 14 ? 9 : r > 7 ? 6 : 4;
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd(); lumps.push([Math.cos(a) * 0.6, Math.sin(a) * 0.44, 0.38 + rnd() * 0.16]); }
+  const tones = [mix('#1d5148', '#8a3a70', b), mix('#2f7d5c', '#e2648f', b), mix('#58b06c', '#ff9fc0', b), mix('#9be08a', '#ffd9e6', b)];
+  tones.forEach((col, i) => { for (const [dx, dy, q] of lumps) { const rr = r * q * (1 - i * 0.2); if (rr > 0.6) c.disc(x + 0.5 + sway + (dx - i * 0.09) * r, cy + (dy - i * 0.11) * r, rr, col); } });
+  for (let i = 0; i < r * r * 0.12; i++) { // leaves, and flowers once it blossoms
+    const a = rnd() * 6.3, d = Math.sqrt(rnd()) * r * 0.86, px = Math.round(x + sway + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d * 0.8), pick2 = rnd();
+    if (b > 0.4 && pick2 < 0.3 && r > 12) c.rect(px - 1, py, 3, 1, '#fff6ee').rect(px, py - 1, 1, 3, '#fff6ee').dot(px, py, '#ffc94d');
+    else c.dot(px, py, tones[pick2 < 0.6 ? 3 : 0]);
+  }
+}
+
+/** A garden with a tree for each month, as big as the month was. The biggest breaks into blossom. */
+function garden(s) {
   const f = s.f, best = f.month.index, most = f.month.count, base = s.h - s.bottom - 20, wide = s.w > 300;
-  const pitch = Math.min(34, Math.floor((s.w - 10) / 12)), x0 = Math.round(s.w / 2 - pitch * 6), pw = pitch - (pitch > 18 ? 4 : 2);
-  const tallest = Math.max(40, Math.min(base - s.top - 128, wide ? 110 : 128)), highs = f.months.map((n) => Math.round(6 + (n / most) * (tallest - 6)));
-  const mx = x0 + best * pitch + pw / 2;
+  const pitch = Math.min(34, Math.floor((s.w - 10) / 12)), x0 = Math.round(s.w / 2 - pitch * 6 + pitch / 2);
+  const tallest = Math.max(44, Math.min(base - s.top - 80, wide ? 118 : 140)), widest = Math.min(tallest * 0.36, wide ? 38 : 34);
+  const at = (i) => x0 + i * pitch, grown = f.months.map((n, i) => { const u = n / most; return { u, seed: i * 7 + 3, tall: 12 + (i === best ? 1 : u * 0.72) * (tallest - 12), wide: 4 + (i === best ? 1 : u * 0.62) * (widest - 4) }; });
+  const mx = clamp(at(best), 34, s.w - 34), my = base - tallest + widest * 0.7;
   const far = layer(s, (c) => {
     sky(c, SKIES.teal, base + 4);
-    moon(c, clamp(mx, 30, s.w - 30), base - tallest - 20, wide ? 34 : 29, { light: '#fff6d6', shade: '#ecd9a6', halo: '#8fe0d0' });
-    ridge(c, base - 4, { rise: 26, wave: 58, seed: 14, color: '#135162', edge: '#2d7a80' });
-    ridge(c, base, { rise: 12, wave: 34, seed: 4, color: '#0d3d4e' });
-    c.rect(0, base, s.w, s.h - base, '#0f4a5c');
+    moon(c, mx, my, widest * 1.24, { light: '#fff6d6', shade: '#ecd9a6', halo: '#8fe0d0' });
+    ridge(c, base - 6, { rise: 26, wave: 58, seed: 14, color: '#135162', edge: '#2d7a80' });
+    trees(c, ridge(c, base - 2, { rise: 12, wave: 34, seed: 4, color: '#0f4450' }), { color: '#0f4450', light: '#1c6266', seed: 6, every: 12, size: 4 });
+    c.rect(0, base, s.w, s.h - base, '#14473f').rect(0, base, s.w, 1, '#3f9a6f').rect(0, base + 1, s.w, 1, '#246a54');
     const rnd = random(8);
-    for (let i = 0; i < s.w / 3; i++) c.rect(rnd() * s.w, base + 3 + rnd() * (s.h - base - 3), 3 + rnd() * 9, 1, rnd() > 0.5 ? '#1c6675' : '#0b3a4a');
+    for (let i = 0; i < s.w / 2; i++) { const x = rnd() * s.w, y = base + 3 + rnd() * (s.h - base - 3); c.rect(x, y, 1, 2, rnd() > 0.4 ? '#246a54' : '#0f382f'); if (rnd() > 0.93) c.dot(x, y - 1, rnd() > 0.5 ? '#ffe9a8' : '#ffb3d6'); }
   });
-  const stars = openStars(s, far, SKIES.teal, base + 4, 12, 110);
-  const stone = (c, i, h, hot) => {
-    const x = x0 + i * pitch, y = base - h, [a, b, d, e] = hot ? ['#ffe6a0', '#f3b64c', '#c9803c', '#8a4d38'] : ['#9ec6c4', '#6c9ca2', '#48747f', '#2a4d5c'];
-    c.rect(x, y, pw, h + 3, b).rect(x, y, 2, h + 3, a).rect(x + pw - 2, y, 2, h + 3, d).rect(x + pw, y + 2, 1, h, '#0a3040');
-    for (let yy = y + 9, r = 0; yy < base; yy += 8, r++) { c.rect(x, yy, pw, 1, e); if (pw > 8) c.rect(x + (r % 2 ? 4 : pw - 5), yy + 1, 1, 7, d); }
-    c.rect(x - 1, y - 2, pw + 2, 3, a).rect(x - 1, y + 1, pw + 2, 1, e);
-    if (!hot) for (let k = 0; k < 3; k++) c.dot(x + ((i * 5 + k * 7) % pw), y - 2 + (k % 2), '#6fbf7a');
-    c.rect(x - 1, base + 1, pw + 2, 2, '#0a3040');
-  };
+  const stars = openStars(s, far, SKIES.teal, base + 4, 12, 110), order = grown.map((_, i) => i).sort((a, b) => (a === best) - (b === best));
+  // where it sits down: beside the trunk, on the side with more room
+  const right = at(best) < s.w / 2, seat = clamp(at(best) + (right ? 1 : -1) * 23, 20, s.w - 20);
   return (c, t) => {
     c.copy(far);
     twinkle(c, stars, t, '#f4ffe8', '#5fb0a8');
-    const grow = (i) => ease((t - 0.15 - i * 0.05) / 0.5);
-    for (let i = 0; i < 12; i++) {
-      stone(c, i, Math.round(highs[i] * grow(i)), i === best && t > 2.4);
-      c.otext(x0 + i * pitch + pw / 2, base + 7, MONTHS[i][0], i === best ? '#ffd76a' : '#cfeeea', '#08303f', BODY, 0.5);
+    const open = clamp((t - GARDEN.bloom) / 0.5), pop = open > 0 && open < 1 ? Math.sin(open * Math.PI) * 0.1 : 0;
+    for (const i of order) tree(c, at(i), base, grown[i], bounce((t - GARDEN.tree(i)) / 0.45) + (i === best ? pop : 0), i === best ? ease(open) : 0, t);
+    for (let i = 0; i < 12; i++) c.otext(at(i) + 0.5, base + 7, MONTHS[i][0], i === best ? '#ffd76a' : '#cfeeda', '#0a2f2b', BODY, 0.5);
+    if (open > 0) for (let i = 0; i < 22; i++) { // petals in the wind
+      const u = (t * 0.16 + i * 0.618) % 1, x = at(best) + (((i * 37) % 23) / 11.5 - 1) * widest * 1.1 + Math.sin(t * 1.6 + i) * 5 + u * 16, y = base - tallest + widest * 0.5 + u * (tallest - widest * 0.5);
+      if (u < (t - GARDEN.bloom) * 0.5 || s.still) c.rect(x, y, i % 3 ? 2 : 1, 1, i % 2 ? '#ffd9e6' : '#ff9fc0');
     }
-    // hop along, then up
-    const hops = Math.max(1, best + 1), beat = Math.min(0.3, 1.5 / hops), start = 0.9, n = Math.floor((t - start) / beat), u = ((t - start) / beat) % 1;
-    const spot = (i) => (i < 0 ? [x0 - 26, base + 4] : [x0 + i * pitch + pw / 2, base - highs[Math.min(11, i)] - 2]);
-    if (t < start) sitting(c, ...spot(-1), s.coat.small, 0);
-    else if (n < hops) {
-      const [ax, ay] = spot(n - 1), [bx, by] = spot(n);
-      sitting(c, ax + (bx - ax) * u, ay + (by - ay) * u - Math.sin(u * Math.PI) * 13, s.coat.small, 0);
-    } else {
-      const [x0b, y] = spot(best), x = clamp(x0b, 30, s.w - 16);
-      c.glow(x, y - 14, 40, '#ffe6a0', 0.22, 5);
-      sitting(c, x, y, s.coat.small, t, { flip: x > s.w / 2 });
-      if (!s.still || t > 90) for (let i = 0; i < 9; i++) { const a = (t * 0.5 + i / 9) % 1, ang = i * 2.4; c.glaze(x + Math.cos(ang) * (18 + a * 22), y - 16 + Math.sin(ang) * (16 + a * 18), '#ffe9a8', 1 - a); }
-    }
-    headline(c, s, t < 2.4 ? Math.min(t, 0.19) : t - 2.2, { kicker: 'The biggest month', value: f.month.name, colors: GOLD, label: many(f.month.count, 'contribution') });
+    const go = clamp((t - GARDEN.walk) / (GARDEN.bloom - GARDEN.walk));
+    if (go < 1) walking(c, -26 + (seat + 26) * go, base + 5, s.coat.small, t); else sitting(c, seat, base + 5, s.coat.small, t, { flip: right });
+    headline(c, s, t, { kicker: 'The biggest month', value: f.month.name, label: many(most, 'contribution') });
   };
 }
 
-/** A sky lantern for every day of the longest streak. */
-function lanterns(s) {
-  const f = s.f, n = Math.min(f.streak.length, 70), wide = s.w > 300, shore = s.h - s.bottom - (wide ? 34 : 50), rnd = random(17);
-  const textEnd = s.top + 84, spots = [];
+/** Places in the sky for exactly n lanterns: clear of the words, the button and the cat, and each in sight. */
+export function lanternSpots(s, n, shore) {
+  const wide = s.w > 300, cells = [], rnd = random(17), mid = s.w / 2;
+  for (let y = Math.max(12, s.top - 4); y < shore - 16; y++) for (let x = 9; x < s.w - 9; x++) {
+    if (y < s.top + 86 && Math.abs(x - mid) < (wide ? 84 : 66)) continue;
+    if (y > shore - 60 && Math.abs(x - mid) < 34) continue;
+    if (y < 34 && x > s.w - 32) continue;
+    cells.push([x, y]);
+  }
   // spread them out: each new one takes the emptiest of a few places
+  const spots = [], room = Math.sqrt(cells.length / n), tries = n > 150 ? 24 : 40;
   for (let i = 0; i < n; i++) {
     let best = null, far = -1;
-    for (let k = 0; k < 14; k++) {
-      const p = { x: 6 + rnd() * (s.w - 12), y: s.top - 4 + rnd() * (shore - s.top - 34) };
-      if (p.y < textEnd && Math.abs(p.x - s.w / 2) < (wide ? 105 : 74)) continue;
-      if (p.y > shore - 74 && Math.abs(p.x - s.w / 2) < 30) continue;
-      const d = Math.min(1e9, ...spots.map((q) => Math.hypot(q.x - p.x, (q.y - p.y) * 0.8)));
-      if (d > far) { far = d; best = p; }
+    for (let k = 0; k < tries; k++) {
+      const [x, y] = cells[Math.floor(rnd() * cells.length)];
+      let d = Infinity;
+      for (const q of spots) d = Math.min(d, (q.x - x) ** 2 + (q.y - y) ** 2);
+      if (d > far) { far = d; best = { x, y }; }
     }
-    if (best) spots.push({ ...best, phase: rnd() });
+    spots.push({ ...best, phase: rnd() });
   }
   spots.sort((a, b) => a.y - b.y);
-  spots.forEach((p, i) => { const u = (p.y - s.top) / (shore - s.top); p.size = i % 5 === 4 && u > 0.35 ? 4 : u > 0.5 ? 3 : u > 0.2 ? (i % 2 ? 3 : 2) : 2; });
+  // the nearer the bigger, as long as they don't hide each other
+  spots.forEach((p, i) => { const u = (p.y - s.top) / (shore - s.top); p.size = room < 13 ? 2 : i % 5 === 4 && u > 0.35 && room > 24 ? 4 : u > 0.5 ? 3 : u > 0.2 ? (i % 2 ? 3 : 2) : 2; });
+  return spots;
+}
+
+/** A sky lantern for every day of the longest streak, counted as they go up. */
+function lanterns(s) {
+  const f = s.f, n = f.streak.length, wide = s.w > 300, shore = s.h - s.bottom - (wide ? 34 : 50), spots = lanternSpots(s, n, shore);
   const far = layer(s, (c) => {
     sky(c, SKIES.deep, shore);
     ridge(c, shore - 2, { rise: 30, wave: 62, seed: 10, color: '#182456', edge: '#2f4387' });
@@ -332,11 +368,12 @@ function lanterns(s) {
   return (c, t) => {
     c.copy(far);
     twinkle(c, stars, t);
-    const lit = clamp((t - 0.3) / 2.6), shown = Math.ceil(lit * spots.length);
-    // their light on the water
+    // the highest go first, so that none has to pass another
+    let up = 0;
     spots.forEach((p, i) => {
-      const order = spots.length - 1 - i, k = clamp((t - 0.3 - (order / spots.length) * 2.2) / 1.6);
-      if (order >= shown || k <= 0) return;
+      const k = clamp((t - LANTERNS.at(i, n)) / 1.5);
+      if (t < LANTERNS.at(i, n)) return;
+      up++;
       const drift = Math.sin(t * 0.5 + p.phase * 9) * 2.5, y = shore + (p.y - shore) * ease(k), x = p.x + drift;
       if (p.size > 2) for (let j = 0; j < 5; j++) {
         const yy = shore + 3 + (shore - y) * 0.14 + j * 4;
@@ -351,13 +388,37 @@ function lanterns(s) {
     for (const x of [jx + 6, jx + jw - 10]) c.rect(x, pier + 5, 4, s.h - pier, '#43293f').rect(x, pier + 5, 1, s.h - pier, '#8a5468');
     c.glow(s.w / 2, pier - 14, 34, '#ff9d5c', 0.16, 4);
     sitting(c, s.w / 2, pier + 1, s.coat.small, t, { back: true });
-    headline(c, s, t, { kicker: 'Longest streak', value: count(f.streak.length), colors: ['#fff6d0', '#ffb85c', '#e8703f'], drop: '#7a3048', label: `${f.streak.length === 1 ? 'day' : 'days in a row'}`, note: f.streak.text });
+    headline(c, s, t, { kicker: 'Longest streak', value: count(Math.max(1, up)), colors: ['#fff6d0', '#ffb85c', '#e8703f'], drop: '#7a3048', label: `${f.streak.length === 1 ? 'day' : 'days in a row'}`, note: f.streak.text });
   };
 }
 
-/** The busiest day, on the volcano. */
+const EMBER = { W: '#ffb040', S: '#f0803c', V: '#e0553a', U: '#ffd878', O: '#7a2230', T: '#fff0a0', P: '#ffe6a0', E: '#fff6c8', K: '#5a1424', H: '#ffffff', L: '#7a2230', N: '#7a2230', D: '#c23a40', d: '#ff8a4d', B: '#ff6a4d', G: '#fff0a0', g: '#ffb040', R: '#c23a40', 1: '#ffd878', 2: '#e0553a', 3: '#c23a40', 4: '#ff8a4d', 5: '#fff0a0', 6: '#ffffff', 7: '#fff6c8', 8: '#ffb040', 9: '#7a2230', b: '#ffb040', w: '#c23a40', l: '#ffd878', m: '#e0553a' };
+/** What lives in the volcano: the same cat and fox, made of fire. Its foot is at (x, y); k is how far it is out. */
+function spirit(c, x, y, art, scale, k, t, hill) {
+  const rows = (t % 2.7 > 2.5 ? art.SHUT : art.SIT).slice(0, 21 + UP), n = rows.length, w = rows[0].length, y0 = Math.round(y - n * scale * Math.min(1.08, k));
+  const inside = (px, py) => py < hill(px);
+  c.glow(x, y - 14 * scale, 34 * scale, '#ffd06a', 0.5 * Math.min(1, k), 6);
+  for (let i = 0; i < 26; i++) { // flames around it
+    const u = (t * 1.3 + i * 0.618) % 1, a = ((i * 7) % 26) / 25 - 0.5, px = x + a * w * scale * 1.12 + Math.sin(t * 7 + i) * 1.5, h = (5 + (i % 5) * 2) * scale * (1 - u) * Math.min(1, k), py = y - (4 + (1 - Math.abs(a) * 1.5) * 20 + u * 9) * scale * Math.min(1, k);
+    for (let j = 0; j < h; j++) if (inside(px, py - j)) c.rect(px - (1 - j / h) * scale, py - j, (1 - j / h) * 2 * scale, 1, j < h * 0.35 ? '#ffb040' : '#f0603a');
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < w; i++) {
+    const col = EMBER[rows[j][i]];
+    if (!col) continue;
+    const low = clamp((j - UP - 13) / 8), half = (w / 2) * (1 - low * 0.72) + Math.sin(t * 6 + j * 0.9) * low * 2; // it narrows to a flame where it comes out
+    if (Math.abs(i + 0.5 - w / 2) > half) continue;
+    for (let q = 0; q < scale * scale; q++) { const px = Math.round(x - (w * scale) / 2) + i * scale + (q % scale), py = y0 + j * scale + Math.floor(q / scale); if (inside(px, py)) c.dot(px, py, col); }
+  }
+}
+/** The whole picture a pixel or two to the side; the edge is filled with what was there. */
+function shake(c, dx) {
+  if (!dx) return;
+  for (let y = 0; y < c.h; y++) { const a = y * c.w, edge = c.px[dx > 0 ? a : a + c.w - 1]; c.px.copyWithin(a + Math.max(0, dx), a + Math.max(0, -dx), a + c.w - Math.max(0, dx)); c.px.fill(edge, dx > 0 ? a : a + c.w + dx, dx > 0 ? a + dx : a + c.w); }
+}
+
+/** The busiest day, on the volcano. It rumbles, it bursts, and then someone looks out. */
 function eruption(s) {
-  const f = s.f, wide = s.w > 300, base = s.h - s.bottom - (wide ? 24 : 36), cx = Math.round(s.w / 2), tall = Math.min(base - s.top - 92, s.w * 0.62), rim = base - tall;
+  const f = s.f, wide = s.w > 300, base = s.h - s.bottom - (wide ? 24 : 36), cx = Math.round(s.w / 2), big = base - s.top > 172 ? 2 : 1, tall = Math.min(base - s.top - (big === 2 ? 112 : 92), s.w * 0.62), rim = base - tall;
   const far = layer(s, (c) => {
     sky(c, SKIES.ember, base + 6);
     c.glow(cx, rim, tall * 1.1, '#ff7a3c', 0.5, 7);
@@ -382,7 +443,7 @@ function eruption(s) {
   return (c, t) => {
     c.copy(far);
     twinkle(c, stars, t, '#ffd9b8', '#8f5070');
-    const go = clamp((t - 0.3) / 0.6);
+    const boom = t - VOLCANO.boom, go = clamp((t - 0.3) / 0.6) * (boom < 0 ? 0.6 : 1 + 0.45 * Math.exp(-boom * 1.5));
     plume(c, cx, rim + 2, t + 30, { size: tall / 88, color: '#a0586a', shade: '#5f2f52', wind: 0.9, rate: 1.5, puffs: 11, alpha: 0.85 });
     // the fountain: glowing rocks thrown up and out
     if (go > 0) for (let i = 0; i < 46; i++) {
@@ -393,12 +454,25 @@ function eruption(s) {
     }
     c.glow(cx, rim + 1, 20 + Math.sin(t * 9) * 1.5, '#ffd06a', 0.55, 5);
     for (let i = 0; i < s.w / 9; i++) { const u = (t * 0.12 + i * 0.618) % 1; c.glaze((i * 53 + Math.sin(t + i) * 5) % s.w, base - u * (base - s.top), '#ff9d4d', 0.8 * (1 - u)); }
+    // the surprise
+    if (boom > 0) {
+      if (boom < 0.7) { // a ring of light runs over the sky
+        const r = 12 + boom * tall * 2.6, a = 1 - boom / 0.7;
+        for (let i = 0; i < 150; i++) { const g = (i / 150) * Math.PI * 2, px = cx + Math.cos(g) * r, py = rim + Math.sin(g) * r * 0.8; if (py < base - cone(px, cx, tall, tall * 0.72)) { c.glaze(px, py, '#fff0a0', a); c.glaze(px + 1, py, '#ffb040', a * 0.7); } }
+        c.glow(cx, rim, 20 + 50 * a, '#fff6c8', 0.8 * a, 6);
+      }
+      if (boom > 0.1) spirit(c, cx, rim + 4 * big, s.coat.small.art, big, bounce((boom - 0.1) / 0.55), t, (px) => base - cone(px, cx, tall, tall * 0.72) + 2);
+    }
     // a small fire to sit at
     const fx = s.w / 2 + 24, k = Math.floor(t * 9) % 3;
     c.glow(fx, fy - 6, 34, '#ff9d4d', 0.32, 5);
     c.rect(fx - 7, fy - 2, 14, 2, '#6a3a3f').rect(fx - 5, fy - 4, 10, 2, '#8a4d42');
     for (const [col, w, h] of [['#f0603a', 9, 11], ['#ffb040', 6, 8], ['#fff0a0', 3, 5]]) for (let j = 0; j < h; j++) { const half = (w / 2) * (1 - j / h) ** 0.7; c.rect(fx - half + Math.sin((j + k * 2) * 1.1) * (j / h) * 1.6, fy - 4 - j, half * 2, 1, col); }
-    sitting(c, s.w / 2 - 14, fy, s.coat.small, t, { back: true, flip: true });
+    const start = boom > 0 && boom < 0.45 ? Math.sin((boom / 0.45) * Math.PI) * 11 : 0;
+    sitting(c, s.w / 2 - 14, fy - start, s.coat.small, t, { back: true, flip: true });
+    if (boom > 0 && boom < 1.4) c.title(s.w / 2 - 14, fy - 54 - start - UP, '!', ['#ffffff', '#ffe066', '#ff9d4d'], { font: BIG, edge: INK });
+    const rumble = clamp((t - VOLCANO.rumble) / (VOLCANO.boom - VOLCANO.rumble));
+    if (rumble > 0 && boom < 0.4) shake(c, Math.round(Math.sin(t * 46) * (boom > 0 ? 2.4 * (1 - boom / 0.4) : rumble * 1.3)));
     headline(c, s, t, { kicker: 'The busiest day', value: f.day.date, colors: ['#fff6c8', '#ffb040', '#f0603a'], drop: '#5f1f3d', label: `${many(f.day.count, 'contribution')} on one ${f.day.weekday}` });
   };
 }
@@ -428,9 +502,9 @@ function hours(s) {
       if (h < 0) h += 24;
       const i = Math.floor(h) % 24, off = Math.abs(h - Math.floor(h) - 0.5) * (Math.PI * 2 / 24) * d;
       if (off > (Math.PI * 2 / 24) * d * 0.5 - 0.9) continue;
-      const k = ease((t - 0.3 - i * 0.05) / 0.5), len = 3 + (f.hours.list[i] / most) * (reach - 3) * k;
+      const k = ease((t - HOURS.from - i * HOURS.step) / 0.5), len = 3 + (f.hours.list[i] / most) * (reach - 3) * k;
       if (d > r0 + 4 + len) { if ((x + y) % 4 === 0 && (x - y) % 4 === 0) c.glaze(cx + x, cy + y, '#8a5ab8', 0.6); continue; }
-      const day = i >= 6 && i < 18, hot = i === f.hours.peak && t > 1.6;
+      const day = i >= 6 && i < 18, hot = i === f.hours.peak && t > HOURS.peak;
       const col = hot ? ['#fff6d0', '#ffd45c', '#ff9d4d'] : day ? ['#ffd9b0', '#f59a72', '#c9627c'] : ['#cfe0ff', '#8f9ff0', '#6266c9'];
       c.dot(cx + x, cy + y, off > (Math.PI * 2 / 24) * d * 0.5 - 1.9 ? col[2] : d > r0 + 2 + len ? '#ffffff' : (d - r0) / reach > 0.5 ? col[0] : col[1]);
     }
@@ -442,7 +516,8 @@ function hours(s) {
     // the middle: a moon or a sun to sit in
     c.disc(cx, cy, r0 + 1, INK).disc(cx, cy, r0, night ? '#d9c9f5' : '#ffd45c').disc(cx - 1, cy - 1, r0 - 2, night ? '#f3ebff' : '#ffe9a0');
     if (night) for (const [x, y, k] of [[-0.55, -0.45, 0.16], [0.6, -0.2, 0.2], [-0.6, 0.35, 0.12]]) c.disc(cx + x * r0, cy + y * r0, k * r0, '#d9c9f5');
-    if (night && f.hours.peak < 6) { const sc = { ...s.coat.small }; c.sprite(cx - 14, cy - 14, SIT.slice(0, 32), sc); } else c.sprite(cx - 14, cy - 15, t % 4.3 > 4.1 ? SIT_SHUT.slice(0, 32) : SIT.slice(0, 32), s.coat.small);
+    c.sprite(cx - 14, cy - 15 - UP, (t % 4.3 > 4.1 ? s.coat.small.art.SHUT : s.coat.small.art.SIT).slice(0, 32 + UP), s.coat.small);
+    c.cat = [Math.round(cx) - 14, Math.round(cy) - 15, 28, 32];
     // twelve at the top with a moon, twelve at the foot with a sun
     c.otext(cx, cy - R - 14, '12', '#ffffff', INK, BODY, 0.5); c.otext(cx, cy + R + 7, '12', '#ffffff', INK, BODY, 0.5);
     c.disc(cx + 13, cy - R - 10, 3.6, '#d9c9f5').disc(cx + 15, cy - R - 11.5, 3, far.get(cx + 24, cy - R - 10));
@@ -504,7 +579,7 @@ function books(s) {
     c.copy(far);
     let y = desk;
     items.forEach((b, i) => {
-      const k = clamp((t - 0.3 - i * 0.16) / 0.32), yy = y - bh - Math.round((1 - k) * (y - bh + 30)), x = Math.round(cx - b.w / 2 + b.dx), h = bh - 1;
+      const k = clamp((t - BOOKS.at(i)) / BOOKS.secs), yy = y - bh - Math.round((1 - k) * (y - bh + 30)), x = Math.round(cx - b.w / 2 + b.dx), h = bh - 1;
       if (k > 0) {
         const lite = mix(b.color, '#ffffff', 0.35), dark = mix(b.color, '#1a1233', 0.45), deep = mix(b.color, '#1a1233', 0.7);
         c.rrect(x - 1, yy - 1, b.w + 2, h + 2, deep, 1).rect(x, yy, b.w, h, b.color).rect(x, yy, b.w, 2, lite).rect(x, yy + h - 2, b.w, 2, dark);
@@ -518,7 +593,7 @@ function books(s) {
       }
       y -= bh;
     });
-    const all = 0.3 + items.length * 0.16 + 0.3;
+    const all = BOOKS.at(items.length) + 0.1875;
     if (t > all) { const k = clamp((t - all) / 0.3); sleeping(c, cx, y + 1 - Math.round((1 - k) * 60), s.coat.small, k < 1 ? 0 : t); }
     const share = list[0].share;
     headline(c, s, t, { kicker: 'Top language', value: list[0].name, colors: GOLD, label: share > 0.995 ? 'All public commits' : `${Math.round(share * 100)}% of public commits`, note: "by each repo's main language" });
@@ -575,7 +650,7 @@ for (const q of [x + 14, x + w - 20]) c.rect(q, py + ph + 11, 6, 9, de).rect(q +
     c.rect(m.sx, m.sy, m.sw, m.sh, '#070b1f');
     const rnd = random(4);
     for (let i = 0; i < 26; i++) { const sp = 6 + rnd() * 16; c.dot(m.sx + Math.floor(rnd() * m.sw), m.sy + Math.floor((rnd() * m.sh + t * sp) % m.sh), rnd() > 0.5 ? '#46589a' : '#8f9ff0'); }
-    const done = ease((t - 0.8) / 1.6), num = count(done * r.commits), nf = width(num, HUGE) < m.sw - 8 && m.sh > 56 ? HUGE : BIG;
+    const done = ease((t - ARCADE.from) / ARCADE.secs), num = count(done * r.commits), nf = width(num, HUGE) < m.sw - 8 && m.sh > 56 ? HUGE : BIG;
     c.ctext(cx, m.sy + 4, 'COMMITS', '#7df5a5');
     c.title(cx, m.sy + 15, num, ['#fff6d0', '#ffd45c', '#ff9d4d'], { font: nf, edge: '#2a1140' });
     const ey = m.sy + 15 + capHeight(nf) + 9;
@@ -615,7 +690,7 @@ function cups(s) {
   return (c, t) => {
     c.copy(far);
     list.forEach((it, i) => {
-      const k = clamp((t - 0.25 - i * 0.14) / 0.35);
+      const k = clamp((t - CUPS.at(i)) / 0.35);
       if (k <= 0) return;
       const cx = x0 + cw * ((i % cols) + 0.5), y = yy(Math.floor(i / cols)), [L, H, M, O] = it.metal, up = Math.round((1 - bounce(k)) * 40);
       c.glow(cx, y - 14 * scale, 26 * scale, H, 0.3, 4);
@@ -632,6 +707,12 @@ function cups(s) {
 }
 
 // --------------------------------------------------------------- the card ---
+/** The profile photo in pixels, its top left at (x, y), as many rows as there is room for. */
+export function photo(c, x, y, { rows, colors }, room = rows.length) {
+  const from = Math.round((rows.length - Math.min(room, rows.length)) * 0.1); // what is cut comes off the foot, hardly off the hair
+  return c.sprite(x, y, rows.slice(from, from + room), colors);
+}
+
 /** The year on one card: what gets shared. Sized to the box it is given. */
 export function card(c, s, x, y, w, h, t = 99, url = '') {
   const f = s.f, wide = w > h * 1.25, p = 6;
@@ -647,11 +728,24 @@ export function card(c, s, x, y, w, h, t = 99, url = '') {
   const v = new Canvas(pw, ph);
   sky(v, SKIES.dusk, ph);
   if (wide) { if (ph > 110) fireworks(v, 41.2, { y: 0, h: ph * 0.3, every: 1.1, seed: 4, size: 0.7 }); } else {
-    volcano(v, pw * 0.18, ph, ph * 0.62, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
+    volcano(v, pw * (f.face ? 0.8 : 0.18), ph, ph * 0.62, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
     fireworks(v, 40 + (t > 90 ? 0.9 : t), { x: pw * 0.55, w: pw * 0.5, y: 0, h: ph * 0.75, every: 1.1, seed: 12, size: 0.8 });
   }
-  v.sprite(wide ? 0 : Math.round(pw / 2 - 40), wide ? Math.max(-7, ph - 96) : -5, PORTRAIT, { ...s.coat.portrait, '.': undefined });
   const px = x + p, py = y + p;
+  if (f.face && wide) { // the photo stands at the foot, and the cat and fox sits on its frame
+    const rows = Math.min(96, ph - 36), top = ph - rows;
+    photo(v, 0, top, f.face, rows);
+    v.rect(0, top - 3, pw, 1, INK).rect(0, top - 2, pw, 1, '#ffd98a').rect(0, top - 1, pw, 1, INK);
+    sitting(v, pw * 0.62, top - 2, s.coat.small, t);
+  } else if (f.face) { // or side by side
+    photo(v, 0, 0, f.face, ph);
+    v.rect(96, 0, 1, ph, INK).rect(97, 0, 1, ph, '#ffd98a').rect(98, 0, 1, ph, INK);
+    sitting(v, 98 + (pw - 98) * 0.42, ph - 1, s.coat.small, t);
+  } else {
+    v.sprite(wide ? 0 : Math.round(pw / 2 - 40), wide ? Math.max(-7, ph - 96) : -5, PORTRAIT, { ...s.coat.portrait, '.': undefined });
+    v.cat = [0, 0, pw, ph];
+  }
+  c.cat = [v.cat[0] + px, v.cat[1] + py, v.cat[2], v.cat[3]];
   c.rect(px - 1, py - 1, pw + 2, ph + 2, '#120b2b').paste(v, px, py);
   // words
   const lx = wide ? px + pw + 9 : x + p + 1, rw = wide ? x + w - p - 3 - lx : w - 2 * p - 2;
@@ -739,14 +833,14 @@ function quiet(s) {
 
 // ------------------------------------------------------------------ in order ---
 const ALL = [
-  ['cover', cover, 5.5, () => true, (f) => `${f.user}: ${f.year}, a year on GitHub.`],
-  ['days', town, 6.5, () => true, (f) => `${many(f.total, 'contribution')} in ${f.year}, on ${many(f.active, 'day')}.`],
-  ['month', stones, 6.5, (f) => f.month, (f) => `The biggest month was ${f.month.name}, with ${many(f.month.count, 'contribution')}.`],
-  ['streak', lanterns, 6.5, (f) => f.streak?.length > 1, (f) => `Longest streak: ${f.streak.length} days in a row, ${f.streak.text}.`],
+  ['cover', cover, 6, () => true, (f) => `${f.user}: ${f.year}, a year on GitHub.`],
+  ['days', town, 6, () => true, (f) => `${many(f.total, 'contribution')} in ${f.year}, on ${many(f.active, 'day')}.`],
+  ['month', garden, 6, (f) => f.month, (f) => `The biggest month was ${f.month.name}, with ${many(f.month.count, 'contribution')}.`],
+  ['streak', lanterns, 6, (f) => f.streak?.length > 1, (f) => `Longest streak: ${f.streak.length} days in a row, ${f.streak.text}.`],
   ['day', eruption, 6, (f) => f.day && f.total > 1, (f) => `The busiest day was ${f.day.weekday}, ${f.day.date}, with ${many(f.day.count, 'contribution')}.`],
   ['hours', hours, 6, (f) => f.hours, (f) => `The busiest hour starts at ${f.hours.text}, ${f.hours.utc ? 'in UTC' : 'local time'}, from ${count(f.hours.from)} public commits.`],
-  ['languages', books, 6.5, (f) => f.languages, (f) => `Languages by public commits: ${f.languages.map((l) => `${l.name} ${l.share < 0.01 ? 'under 1' : Math.round(l.share * 100)}%`).join(', ')}.`],
-  ['repo', arcade, 6.5, (f) => f.top, (f) => `Most commits went to ${f.top.name}: ${count(f.top.commits)}.${f.top.stars ? ` It has ${many(f.top.stars, 'star')} today.` : ''}`],
+  ['languages', books, 6, (f) => f.languages, (f) => `Languages by public commits: ${f.languages.map((l) => `${l.name} ${l.share < 0.01 ? 'under 1' : Math.round(l.share * 100)}%`).join(', ')}.`],
+  ['repo', arcade, 6, (f) => f.top, (f) => `Most commits went to ${f.top.name}: ${count(f.top.commits)}.${f.top.stars ? ` It has ${many(f.top.stars, 'star')} today.` : ''}`],
   ['shelf', cups, 6, (f) => [f.active, f.pulls, f.newRepos, f.issues, f.reviews].filter((n) => n > 0).length > 1, (f) => `Also: ${[[f.active, 'active day'], [f.pulls, 'pull request'], [f.newRepos, 'new repository', 'new repositories'], [f.issues, 'issue'], [f.reviews, 'review']].filter(([n]) => n > 0).map(([n, a, b]) => many(n, a, b)).join(', ')}.`],
   ['card', finale, Infinity, () => true, (f) => `The whole year on one card. ${f.user}.`],
 ];
@@ -756,4 +850,4 @@ export function screens(f) {
   if (!f.total) return [{ id: 'quiet', make: quiet, secs: Infinity, say: `${f.user}: no contributions to show for ${f.year}.` }];
   return ALL.filter(([, , , has]) => has(f)).map(([id, make, secs, , say]) => ({ id, make, secs, say: say(f) }));
 }
-export { MINI, SIT, bayer };
+export { MINI, bayer };

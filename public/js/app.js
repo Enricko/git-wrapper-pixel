@@ -2,12 +2,15 @@
 // controls in the same places as the drawn ones.
 
 import { Canvas } from './canvas.js';
-import { coat } from './coats.js';
+import { coat, roll, words as inWords } from './coats.js';
+import { cues } from './cues.js';
 import { facts } from './facts.js';
-import { picture } from './pictures.js';
+import { OUTSIDE } from './links.js';
+import { SIZES, credit, film, picture } from './pictures.js';
 import { screens } from './scenes.js';
 import { Sound } from './sound.js';
-import { button, homeLayout, homeScreen, insets, measure, progress, soundBox, storyLayout, toast, waitScreen } from './ui.js';
+import { PLACES, button, homeLayout, homeScreen, insets, measure, progress, sheetLayout, sheetScreen, shrink, soundBox, sparkle, storyLayout, toast, waitScreen } from './ui.js';
+import { record, ways } from './video.js';
 
 const $ = (id) => document.getElementById(id);
 const boot = JSON.parse($('boot').textContent);
@@ -23,7 +26,7 @@ const SAY = {
   unavailable: "GitHub didn't answer. Try again in a minute.",
   preview: `This preview only holds ${boot.sample?.user}'s year. The real site looks up anyone.`,
 };
-const sound = new Sound({ changed: () => { nameSound(); dirty = true; } });
+const sound = new Sound({ changed: () => { nameSound(); dirty = true; }, clock: () => onScreen() });
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ------------------------------------------------------------------- state ---
@@ -32,11 +35,15 @@ let size, frame, image, mode = 'home', scene = null, at = 0, list = [], f = null
 let began = now(), held = 0, pausedAt = null, hot = null, down = null, message = '', note = null, focusSeen = false, dirty = true;
 let before = null, turnedAt = -9; // the last screen, while it gives way to the next
 let saver = null; // how files are saved inside a preview
+let sheet = null, canFilm = null, thanks = []; // the box that asks what to save; whether this browser can make videos; the support buttons
+let look = roll(), rolledAt = -9; // the cat and fox: a random one, until it is clicked
 
 const still = () => calm.matches;
-const time = () => (still() ? 99 : (pausedAt ?? now()) - began - held);
+const onScreen = () => (pausedAt ?? now()) - began - held; // how long this screen has been there
+const time = () => (still() ? 99 : onScreen());
+let cue = true; // the music starts over with the next picture
 const TURN = 0.3;
-const restart = () => { if (frame && !still()) { before = new Canvas(frame.w, frame.h).copy(frame); turnedAt = now(); } began = now(); held = 0; if (pausedAt !== null) pausedAt = began; dirty = true; };
+const restart = () => { if (frame && !still()) { before = new Canvas(frame.w, frame.h).copy(frame); turnedAt = now(); } began = now(); held = 0; if (pausedAt !== null) pausedAt = began; cue = true; dirty = true; };
 function pause(on) {
   if (on && pausedAt === null) pausedAt = now();
   if (!on && pausedAt !== null) { held += now() - pausedAt; pausedAt = null; }
@@ -65,36 +72,55 @@ function resize() {
 
 /** Build the screen for the present size and put the controls in their places. */
 function arrange() {
-  const s = { w: size.w, h: size.h, top: 0, bottom: 0, f, coat: coat(boot.sample?.user ?? 'enricko'), still: false };
-  form.hidden = mode !== 'home'; nav.hidden = mode !== 'story';
-  sound.scene(mode === 'story' ? list[at].id : mode);
+  const s = { w: size.w, h: size.h, top: 0, bottom: 0, f, coat: coat(look), still: false };
+  catAt = null;
+  form.hidden = mode !== 'home'; nav.hidden = mode !== 'story'; thanks = [];
   let music = soundBox(size.w, mode === 'story');
   if (mode === 'home') {
-    s.coat = coat(field.value.trim() || boot.sample?.user || 'enricko');
     const L = homeLayout(size.w, size.h, { sample: boot.sample?.user ?? 'Enricko' });
     scene = { s, L, paint: homeScreen(s, boot.year) };
+    thanks = L.support;
     place(field, L.field.box); place($('go'), L.go.box); place($('sample'), L.sample.box);
     $('sample').textContent = L.sample.label; $('sample').hidden = !!message;
   } else if (mode === 'wait') {
-    s.coat = coat(waiting);
-    scene = { paint: waitScreen(s, waiting) };
+    scene = { s, paint: waitScreen(s, waiting) };
   } else {
     const last = at === list.length - 1;
-    Object.assign(s, insets(size.w, size.h, last), { coat: coat(f.user) });
-    scene = { paint: list[at].make(s) };
-    controls = storyLayout(size.w, size.h, last, { canShare: true, canSave: true, links: true, sound: sound.can });
+    Object.assign(s, insets(size.w, size.h, last));
+    scene = { s, paint: list[at].make(s) };
+    controls = storyLayout(size.w, size.h, last, { sound: sound.can });
     music = controls.find((b) => b.id === 'sound')?.box ?? music;
-    controls = controls.filter((b) => b.id !== 'sound');
+    const apart = new Set(['sound', ...OUTSIDE.map((x) => x.id)]);
+    thanks = controls.filter((b) => b.id !== 'sound' && apart.has(b.id));
+    controls = controls.filter((b) => !apart.has(b.id));
+    if (sheet) { sheet.L = sheetLayout(size.w, size.h, { busy: !!sheet.busy, video: canFilm !== false }); sheet.back = null; controls = sheet.L.items; thanks = []; preview(); }
     drawControls();
   }
   // easier to hit than it looks: the finger's box is larger than the drawn one
   speaker = { id: 'sound', box: music };
-  $('sound').hidden = !sound.can;
+  $('sound').hidden = !sound.can || !!sheet;
+  for (const { id } of OUTSIDE) { const b = thanks.find((x) => x.id === id); $(id).hidden = !b; if (b) place($(id), b.box); }
   place($('sound'), mode === 'story' && at === list.length - 1 ? music : [music[0] - 3, music[1] - 4, music[2] + 8, music[3] + 8]);
   nameSound();
   dirty = true;
 }
 let speaker = null;
+
+/** The cat and fox moves about, and the button on it goes along. */
+let catAt = null;
+function follow(box) {
+  const key = box ? box.join() : '';
+  if (key === catAt) return;
+  catAt = key;
+  $('cat').hidden = !box;
+  if (box) place($('cat'), box);
+}
+function another() {
+  look = roll(look); rolledAt = now(); ready = null; dirty = true;
+  if (scene?.s) scene.s.coat = coat(look);
+  say.textContent = `Another cat and fox: ${inWords(look)}.`;
+  if (mode === 'story' && at === list.length - 1) prepare();
+}
 function nameSound() { $('sound').setAttribute('aria-label', sound.on && sound.playing ? 'Turn the music off' : 'Turn the music on'); }
 
 // Real buttons, one for each drawn one. They are kept while they still fit, so
@@ -104,7 +130,7 @@ function drawControls() {
   if (nav.dataset.has !== want) {
     const had = document.activeElement?.id;
     nav.replaceChildren(...controls.map((b) => {
-      const link = b.id === 'x' || b.id === 'linkedin';
+      const link = !!LINKS[b.id];
       const el = document.createElement(link && boot.live ? 'a' : 'button');
       el.id = b.id;
       if (el.tagName === 'A') { el.target = '_blank'; el.rel = 'noopener'; } else el.type = 'button';
@@ -115,14 +141,23 @@ function drawControls() {
     nav.dataset.has = want;
     if (had && controls.some((b) => b.id === had)) $(had).focus({ preventScroll: true });
   }
-  const words = { story: 'Save as a story picture, 1080 by 1920', post: 'Save as a post picture, 1080 by 1350', copy: 'Copy the link', x: 'Share on X', linkedin: 'Share on LinkedIn', again: 'Play again', new: 'Look up another name', share: 'Share' };
+  const words = { again: 'Play again', new: 'Look up another name', get: 'Download pictures or the video', png: `Save this part as a picture, ${sheet?.kind === 'wide' ? '1920 by 1080' : '1080 by 1920'}`, video: 'Save the whole story as a video', tall: 'Portrait, 1080 by 1920', wide: 'Landscape, 1920 by 1080' };
   for (const b of controls) {
     const el = $(b.id);
     place(el, b.box);
     el.setAttribute('aria-label', b.id === 'pause' && pausedAt !== null ? 'Play' : words[b.id] ?? b.label);
-    if (el.tagName === 'A') el.href = b.id === 'x' ? `https://x.com/intent/post?${new URLSearchParams({ text: words2(), url: address() })}` : `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: address() })}`;
+    if (b.id === 'tall' || b.id === 'wide') el.setAttribute('aria-pressed', String(b.on)); else el.removeAttribute('aria-pressed');
+    if (el.tagName === 'A') el.href = LINKS[b.id]();
   }
 }
+// places that take a link in an address of theirs; Instagram has none and gets the picture
+const LINKS = {
+  x: () => `https://x.com/intent/post?${new URLSearchParams({ text: words2(), url: address() })}`,
+  facebook: () => `https://www.facebook.com/sharer/sharer.php?${new URLSearchParams({ u: address() })}`,
+  whatsapp: () => `https://wa.me/?${new URLSearchParams({ text: `${words2()} ${address()}` })}`,
+  linkedin: () => `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: address() })}`,
+};
+const host = () => (boot.live ? (boot.origin || location.origin).replace(/^https?:\/\//, '') : '');
 const address = () => `${boot.origin || location.origin + (boot.root ?? '')}/${encodeURIComponent(f.user)}`;
 const words2 = () => `${f.user}'s ${f.year} on GitHub, in pixels: ${f.total.toLocaleString('en-US')} contributions.`;
 
@@ -138,13 +173,14 @@ function watch(el) {
 // ------------------------------------------------------------------- moves ---
 function show(i) {
   at = Math.max(0, Math.min(list.length - 1, i));
+  sheet = null;
   hot = down = null;
   restart(); arrange();
   say.textContent = list[at].say;
   if (at === list.length - 1) prepare();
 }
 function step(by) {
-  if (mode !== 'story') return;
+  if (mode !== 'story' || sheet) return;
   if (at + by < 0) return restart();
   if (at + by > list.length - 1) return;
   show(at + by);
@@ -153,7 +189,7 @@ function step(by) {
 function tell(text, secs = 2.6) { note = { text, from: now(), secs }; say.textContent = text; dirty = true; }
 
 function goHome(error = '', push = true) {
-  mode = 'home'; f = null; message = error ? SAY[error] ?? SAY.unavailable : ''; note = null; pausedAt = null;
+  mode = 'home'; f = null; closeSheet(false); message = error ? SAY[error] ?? SAY.unavailable : ''; note = null; pausedAt = null;
   if (push && boot.live && location.pathname !== home) history.pushState({}, '', home);
   document.title = `Pixel Year: any GitHub name, all of ${boot.year}, in pixels`;
   restart(); arrange();
@@ -161,7 +197,7 @@ function goHome(error = '', push = true) {
 }
 
 function tellYear(data, push = true) {
-  f = facts(data); list = screens(f); mode = 'story'; message = ''; pausedAt = null;
+  f = facts(data); list = screens(f); sound.story(list.map(({ id }) => [id, cues(id, f)])); mode = 'story'; message = ''; pausedAt = null;
   if (push && boot.live) history.pushState({}, '', home + encodeURIComponent(f.user));
   document.title = `${f.user}'s ${f.year} on GitHub, in pixels`;
   field.blur();
@@ -203,8 +239,7 @@ function tidy(raw) {
 
 // ----------------------------------------------------------------- sharing ---
 function file(kind, id) {
-  const site = boot.live ? `${(boot.origin || location.origin).replace(/^https?:\/\//, '')}/${f.user}` : '';
-  const { canvas: c, scale } = picture(f, kind, id, site), small = document.createElement('canvas'), big = document.createElement('canvas');
+  const { canvas: c, scale } = picture(f, kind, id, host(), look), small = document.createElement('canvas'), big = document.createElement('canvas');
   small.width = c.w; small.height = c.h;
   small.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(c.px.buffer), c.w, c.h), 0, 0);
   big.width = c.w * scale; big.height = c.h * scale;
@@ -217,26 +252,28 @@ function file(kind, id) {
 // is drawn beforehand, once the card is on screen.
 let ready = null;
 function prepare() {
-  const who = f;
-  setTimeout(() => { if (f === who && mode === 'story' && boot.live && navigator.canShare) file('story').then((b) => { ready = { who, pic: new File([b], fileName('story'), { type: 'image/png' }) }; }, () => {}); }, 1200);
+  const who = f, as = look;
+  setTimeout(() => { if (f === who && look === as && mode === 'story' && boot.live && navigator.canShare) file('story').then((b) => { if (look === as) ready = { who, pic: new File([b], fileName('story'), { type: 'image/png' }) }; }, () => {}); }, 1200);
 }
 const fileName = (kind, id) => `${f.user.toLowerCase()}-${f.year}-${id && id !== 'card' ? `${id}-` : ''}${kind}.png`;
 
-async function save(kind, id) {
-  try {
-    const blob = await file(kind, id), name = fileName(kind, id);
-    if (!boot.live) {
-      if (!saver) return tell("Saving isn't available in this view.");
-      await saver.save({ filename: name, data: blob });
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    }
-    tell('Picture saved.');
-  } catch (err) { if (err?.code !== 'declined') tell("The picture couldn't be saved here."); }
+async function save(kind, id, done = 'Picture saved.') {
+  try { await keep(await file(kind, id), fileName(kind, id), done); } catch (err) { if (err?.code !== 'declined') tell("The picture couldn't be saved here."); }
 }
+/** Hands a file to the visitor. */
+async function keep(blob, name, done) {
+  if (!boot.live) {
+    if (!saver) return tell("Saving isn't available in this view.");
+    await saver.save({ filename: name, data: blob });
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  tell(done, 4);
+}
+
 
 async function share() {
   const about = { title: document.title, text: words2(), url: address() };
@@ -253,12 +290,63 @@ async function copy() {
   try { await navigator.clipboard.writeText(address()); tell('Link copied.'); } catch { tell(address(), 8); }
 }
 
+/** Instagram takes no links from a page: a phone hands it the picture, a computer saves it. */
+async function instagram() {
+  const pic = ready?.who === f ? ready.pic : new File([await file('story')], fileName('story'), { type: 'image/png' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [pic] })) {
+    try { return await navigator.share({ files: [pic] }); } catch (err) { if (err?.name === 'AbortError') return; }
+  }
+  await keep(pic, pic.name, 'Picture saved. Add it to your Instagram story.');
+}
+
+// ------------------------------------------------------------ the download ---
+const PART = { cover: 'Cover', days: 'All the days', month: 'Biggest month', streak: 'Longest streak', day: 'Busiest day', hours: 'Hours', languages: 'Languages', repo: 'Top repo', shelf: 'Shelf', card: 'Card', quiet: 'The year' };
+function openSheet() {
+  sheet = { kind: size.w > size.h ? 'wide' : 'story', part: at, was: pausedAt !== null, busy: null, L: null, back: null, small: null };
+  if (!sheet.was) pause(true);
+  arrange(); say.textContent = 'What to download.';
+  if (canFilm === null) ways(1080, 1920).then((way) => { canFilm = !!way; if (sheet && !sheet.busy) arrange(); }, () => { canFilm = false; if (sheet) arrange(); });
+}
+function closeSheet(again = true) {
+  if (!sheet) return;
+  const { was, busy } = sheet;
+  if (busy) busy.stop = true;
+  sheet = null;
+  if (!was) pause(false);
+  if (again) { arrange(); $('get')?.focus({ preventScroll: true }); }
+}
+/** The picture in the box: what will be saved, made small. */
+function preview() {
+  if (sheet.busy) return;
+  const { canvas } = picture(f, sheet.kind, list[sheet.part].id, host(), look);
+  fitIn(canvas);
+  for (const b of sheet.L.items) if (b.id === 'tall' || b.id === 'wide') b.on = (b.id === 'tall') === (sheet.kind === 'story');
+  drawControls();
+}
+function fitIn(canvas) { const [, , vw, vh] = sheet.L.view; sheet.small = shrink(canvas, Math.max(1, Math.ceil(Math.max(canvas.w / (vw - 2), canvas.h / (vh - 2))))); dirty = true; }
+async function makeVideo() {
+  const mine = sheet, who = f, busy = { done: 0, stop: false };
+  mine.busy = busy; arrange(); say.textContent = 'Making the video. This takes a minute.';
+  try {
+    let shown = 0;
+    const { blob, sound: codec } = await record(film(f, mine.kind, host(), look), { stopped: () => busy.stop, progress: (done, c) => { busy.done = done; if (sheet === mine && now() - shown > 0.25) { shown = now(); fitIn(c); } dirty = true; } });
+    await keep(blob, `${who.user.toLowerCase()}-${who.year}-${mine.kind === 'wide' ? 'landscape' : 'portrait'}.mp4`, codec ? 'Video saved.' : 'Video saved. This browser made it without sound.');
+  } catch (err) {
+    if (err?.code !== 'stopped' && err?.code !== 'declined') tell(err?.code === 'unable' ? "This browser can't make videos. Try Chrome, Edge or Safari." : "The video couldn't be made here.", 5);
+  }
+  mine.busy = null;
+  if (sheet === mine) arrange();
+}
+
 function act(id) {
-  if (!boot.live && ['share', 'copy', 'x', 'linkedin'].includes(id)) return tell('This button works once the site is online.');
+  if (!boot.live && ['share', 'copy', ...PLACES.map((p) => p.id)].includes(id)) return tell('This button works once the site is online.');
   const does = {
     prev: () => step(-1), next: () => step(1), pause: () => { pause(pausedAt === null); drawControls(); },
-    save: () => save('story', list[at].id), story: () => save('story'), post: () => save('post'), share, copy,
-    again: () => show(0), new: () => { field.value = ''; goHome(); field.focus(); },
+    get: openSheet, share, copy, instagram: () => instagram().catch(() => tell("The picture couldn't be made here.")),
+    tall: () => { sheet.kind = 'story'; preview(); }, wide: () => { sheet.kind = 'wide'; preview(); },
+    before: () => { sheet.part = (sheet.part + list.length - 1) % list.length; preview(); say.textContent = PART[list[sheet.part].id]; }, after: () => { sheet.part = (sheet.part + 1) % list.length; preview(); say.textContent = PART[list[sheet.part].id]; },
+    png: () => save(sheet.kind, list[sheet.part].id), video: makeVideo, cancel: () => { if (sheet?.busy) sheet.busy.stop = true; }, close: () => closeSheet(),
+    again: () => show(0), new: () => { field.value = ''; look = roll(look); goHome(); field.focus(); },
   };
   does[id]?.();
 }
@@ -267,11 +355,11 @@ function act(id) {
 form.addEventListener('submit', (e) => { e.preventDefault(); open(field.value); });
 field.addEventListener('input', () => {
   if (message) { message = ''; arrange(); }
-  if (scene?.s) scene.s.coat = coat(tidy(field.value) || boot.sample?.user || 'enricko'); // the one on the roof becomes theirs
   dirty = true;
 });
 $('sample').addEventListener('click', () => open(boot.sample?.user ?? 'Enricko'));
-for (const el of [$('go'), $('sample'), $('sound'), field]) watch(el);
+$('cat').addEventListener('click', another);
+for (const el of [$('go'), $('sample'), $('sound'), $('cat'), field, ...OUTSIDE.map((s) => $(s.id))]) watch(el);
 const music = () => { if (sound.can) { sound.toggle(); tell(sound.on ? 'Music on' : 'Music off', 1.2); } };
 $('sound').addEventListener('click', music);
 // browsers allow sound only after a tap or a key: whichever comes first starts it
@@ -281,7 +369,7 @@ document.addEventListener('selectionchange', () => { dirty = true; });
 // tap the left side to go back, the rest to go on; hold to stop the clock
 let press = null;
 view.addEventListener('pointerdown', (e) => {
-  if (mode !== 'story' || (e.pointerType === 'mouse' && e.button)) return;
+  if (mode !== 'story' || sheet || (e.pointerType === 'mouse' && e.button)) return;
   press = { x: e.clientX, y: e.clientY, t: now(), was: pausedAt !== null };
   if (!press.was && at < list.length - 1) pause(true);
 });
@@ -298,6 +386,7 @@ addEventListener('pointercancel', () => { if (press && !press.was) pause(false);
 addEventListener('keydown', (e) => {
   focusSeen = true; dirty = true;
   if (mode !== 'story' || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (sheet) { if (e.key === 'Escape') sheet.busy ? act('cancel') : closeSheet(); else if (!sheet.busy && e.key === 'ArrowRight') act('after'); else if (!sheet.busy && e.key === 'ArrowLeft') act('before'); return; }
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1);
   else if (e.key === ' ' && document.activeElement?.closest?.('#ui') == null) { e.preventDefault(); act('pause'); }
   else if (e.key === 'Escape') act('new');
@@ -320,20 +409,32 @@ function draw(stamp) {
   if (still() && !dirty && !note && !(mode === 'home' && document.activeElement === field)) return;
   last = stamp; dirty = false;
   const t = time(), focused = focusSeen ? document.activeElement?.id : null;
-  sound.hush(mode === 'story' && pausedAt !== null && (!press || now() - press.t > 0.35));
-  if (mode === 'home') scene.paint(frame, still() ? 99 : t, scene.L, { text: field.value, focus: document.activeElement === field, hot, down, message, focused });
+  sound.hold(mode === 'story' && pausedAt !== null && (!press || now() - press.t > 0.35));
+  if (cue) { cue = false; sound.scene(mode === 'story' ? list[at].id : mode); }
+  frame.cat = null;
+  if (sheet) {
+    // the story waits behind the box, a little darker
+    if (!sheet.back) { scene.paint(frame, t); frame.veil(0, 0, size.w, size.h, '#0c0820', 0.62); sheet.back = new Canvas(size.w, size.h).copy(frame); }
+    frame.copy(sheet.back); frame.cat = null; before = null;
+    sheetScreen(frame, sheet.L, { small: sheet.small, part: PART[list[sheet.part].id], count: `${sheet.part + 1} of ${list.length}`, busy: sheet.busy });
+  } else if (mode === 'home') scene.paint(frame, still() ? 99 : t, scene.L, { text: field.value, focus: document.activeElement === field, hot, down, message, focused });
   else scene.paint(frame, still() && mode === 'wait' ? now() : t);
   if (before) { const k = (now() - turnedAt) / TURN; if (k < 1) frame.dissolve(before, k); else before = null; }
+  follow(frame.cat);
+  if (frame.cat && focused === 'cat') frame.frame(frame.cat[0] - 2, frame.cat[1] - 2, frame.cat[2] + 4, frame.cat[3] + 4, '#ffffff');
+  if (frame.cat && !still() && now() - rolledAt < 0.45) sparkle(frame, frame.cat, (now() - rolledAt) / 0.45);
   if (mode === 'story') {
     const secs = list[at].secs, end = Number.isFinite(secs);
-    if (list.length > 1) progress(frame, list.length, at, end ? (still() ? 1 : Math.min(1, t / secs)) : 1);
+    if (!sheet) credit(frame, host());
+    if (list.length > 1 && !sheet) progress(frame, list.length, at, end ? (still() ? 1 : Math.min(1, t / secs)) : 1);
     for (const b of controls) button(frame, b.id === 'pause' && pausedAt !== null && !press ? { ...b, icon: 'play' } : b, { hot: hot === b.id, down: down === b.id, focus: focused === b.id });
     if (end && !still() && pausedAt === null && t >= secs) step(1);
   }
-  if (sound.can && speaker) button(frame, { ...speaker, icon: !sound.on ? 'mute' : sound.playing || (now() % 1.4 > 0.7 && !still()) ? 'loud' : 'soft' }, { hot: hot === 'sound', down: down === 'sound', focus: focused === 'sound' });
+  for (const b of thanks) button(frame, b, { hot: hot === b.id, down: down === b.id, focus: focused === b.id });
+  if (sound.can && speaker && !sheet) button(frame, { ...speaker, icon: !sound.on ? 'mute' : sound.playing || (now() % 1.4 > 0.7 && !still()) ? 'loud' : 'soft' }, { hot: hot === 'sound', down: down === 'sound', focus: focused === 'sound' });
   if (note) {
     const age = now() - note.from;
-    if (age > note.secs) { note = null; dirty = true; } else toast(frame, note.text, size.h - (mode === 'story' && at === list.length - 1 ? (size.w > size.h ? 74 : 104) : 60), Math.min(1, age / 0.15));
+    if (age > note.secs) { note = null; dirty = true; } else toast(frame, note.text, size.h - (sheet ? 24 : mode === 'story' && at === list.length - 1 ? (size.w > size.h ? 84 : 150) : 60), Math.min(1, age / 0.15));
   }
   ctx.putImageData(image, 0, 0);
 }

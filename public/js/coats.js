@@ -1,9 +1,11 @@
-// Every username gets its own cat and fox: a coat, a scarf and eyes picked
-// from the letters of the name. The same name always gets the same one, and
-// nobody's profile photo is needed.
+// The cat and fox comes in many looks: a coat and its pattern, the eyes and
+// the face, something around the neck and maybe a hat. A visitor
+// gets a random one and can click it for another. Pictures the server makes
+// take the look from the letters of the name, so a link's preview stays the same.
 
 import { PORTRAIT_COLORS } from './portrait.js';
 import { random } from './canvas.js';
+import { FACES, HATS, NECKS, PATTERNS, dress } from './catfox.js';
 
 // fur light to dark (5), outline, tips light and dark, inner ear light and dark
 const FUR = {
@@ -31,9 +33,20 @@ const SCARF = {
 const EYES = { amber: ['#ffd27a', '#cf7f35'], green: ['#b9f08a', '#4f9f52'], blue: ['#9fe0ff', '#3f86cf'], violet: ['#dcb8ff', '#8a5fd0'], rose: ['#ffb8c4', '#d05f7c'] };
 const DARK = new Set(['ash', 'night', 'cocoa']);
 
-const OWN = { enricko: ['snow', 'grey', 'amber'] };
+const OWN = { enricko: ['snow', 'grey', 'amber', 'sleepy', 'plain', 'scarf', 'none'] };
+const PLAIN = ['sleepy', 'plain', 'scarf', 'none'];
 
-/** The three choices for a name. */
+const any = (o, not) => { const k = (Array.isArray(o) ? o : Object.keys(o)).filter((x) => x !== not); return k[Math.floor(Math.random() * k.length)]; };
+/** A random look: coat, scarf color, eyes, face, pattern, neck, hat. After `last` everything one sees first is another. */
+export const roll = (last = []) => [any(FUR, last[0]), any(SCARF, last[1]), any(EYES), any(FACES, last[3]), any(PATTERNS, last[4]), any(NECKS), any(HATS, last[6])];
+
+/** A look in words, for those who can't see it. */
+export function words(look) {
+  const [fur, color, eyes, face, pattern, neck, hat] = [...look, ...PLAIN.slice(look.length - 3)];
+  return `${fur} fur${pattern === 'plain' ? '' : `, ${pattern}`}, ${face} ${eyes} eyes, a ${color} ${neck === 'bell' ? 'collar with a bell' : neck}${hat === 'none' ? '' : `, ${hat === 'party' ? 'a party hat' : `a ${hat}`}`}`;
+}
+
+/** The look that goes with a name. */
 export function pick(name) {
   const key = String(name).toLowerCase();
   if (OWN[key]) return OWN[key];
@@ -45,17 +58,23 @@ export function pick(name) {
   let scarf = from(SCARF);
   if (fur === 'snow' && scarf === 'grey') scarf = 'red'; // that pair is Enricko's
   if (fur === 'fox' && (scarf === 'red' || scarf === 'gold')) scarf = 'teal';
-  return [fur, scarf, from(EYES)];
+  const eyes = from(EYES), one = (list) => list[Math.floor(rnd() * list.length)];
+  return [fur, scarf, eyes, one(FACES), one(PATTERNS), one(NECKS), one(HATS)];
 }
 
-/** Palettes for the small sprites and for the portrait. */
-export function coat(name) {
-  const [furName, scarfName, eyeName] = pick(name);
+/** Palettes for the small sprites and for the portrait, for a name or for a look. */
+export function coat(who) {
+  const given = Array.isArray(who) ? who : pick(who), look = [...given, ...PLAIN.slice(Math.max(0, given.length - 3))], [furName, scarfName, eyeName, face, pattern, neck, hat] = look;
   const f = FUR[furName], s = SCARF[scarfName], [eye, iris] = EYES[eyeName];
-  const nose = DARK.has(furName) ? '#1c1430' : '#3a2a3c';
+  const nose = DARK.has(furName) ? '#1c1430' : '#3a2a3c', pale = ['snow', 'frost', 'sand'].includes(furName);
+  // the second and third fur: white for a tuxedo, dark for a mask, stripes a shade deeper
+  const [V, U] = pattern === 'tuxedo' ? [furName === 'snow' ? '#8d92a6' : '#fdf8f1', f[1]] : pattern === 'mask' ? [pale || furName === 'plum' ? f[7] : f[4], f[4]] : pattern === 'patches' ? [furName === 'night' || furName === 'cocoa' || furName === 'ash' ? '#fdf8f1' : '#5a4358', furName === 'fox' ? '#fdf8f1' : '#f0a05a'] : [f[3], f[2]];
   return {
-    name: [furName, scarfName, eyeName],
-    small: { W: f[0], S: f[1] === '#dcdbea' ? '#c9c8de' : f[1], O: f[5], T: f[6], P: f[8], D: s[2], d: s[0], L: '#2c2a3e', E: eye, K: '#2a2233', N: nose },
+    name: look,
+    small: { W: f[0], S: f[1] === '#dcdbea' ? '#c9c8de' : f[1], O: f[5], T: f[6], P: f[8], D: s[2], d: s[0], L: '#2c2a3e', E: eye, K: '#2a2233', N: nose,
+      V, U, H: '#ffffff', B: '#f59aa8', G: '#ffd45c', g: '#d9952f', R: '#e2524f', // the hats: wool, paper, petals, batik and leaves
+      1: s[0], 2: s[1], 3: s[2], 4: '#ff7fb8', 5: '#6fe0ea', 6: '#ffe066', 7: '#fff6ee', 8: '#ffc94d', 9: '#6b3f2a', b: '#d9a566', w: '#8a5a34', l: '#8fdc6a', m: '#4f9f52',
+      art: dress(face, pattern, neck, hat) },
     portrait: {
       ...PORTRAIT_COLORS, W: f[0], a: f[1], b: f[2], c: f[3], d: f[4], t: f[6], u: f[7], p: f[8], q: f[9],
       I: '#221d33', h: '#fdf8f1', e: eye, f: iris, n: nose, 1: s[0], 2: s[1], 3: s[2], 4: s[3], 5: s[4],
