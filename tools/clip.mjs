@@ -11,6 +11,7 @@ import path from 'node:path';
 
 import { Canvas } from '../public/js/canvas.js';
 import { facts } from '../public/js/facts.js';
+import { enlarged } from '../public/js/fine.js';
 import { film } from '../public/js/pictures.js';
 import { soundtrack } from '../public/js/song.js';
 
@@ -23,7 +24,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'pixel-year-')), song = path.join(di
 writeFileSync(song, Buffer.from(both.buffer));
 
 const out = spawn('ffmpeg', ['-y', '-loglevel', 'error',
-  '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-',
+  '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W * 2}x${H * 2}`, '-r', String(FPS), '-i', '-',
   '-f', 'f32le', '-ar', String(RATE), '-ac', '2', '-i', song,
   '-map', '0:v', '-map', '1:a', '-vf', `scale=${W * scale}:${H * scale}:flags=neighbor,format=yuv420p`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-tune', 'animation', '-color_range', 'tv',
   '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', to], { stdio: ['pipe', 'inherit', 'inherit'] });
@@ -31,7 +32,7 @@ const closed = once(out, 'close');
 const c = new Canvas(W, H);
 for (let i = 0; i < Math.round(show.secs * FPS); i++) {
   show.paint(c, i / FPS);
-  if (!out.stdin.write(Buffer.from(c.px.buffer.slice(0)))) await once(out.stdin, 'drain');
+  if (!out.stdin.write(Buffer.from(enlarged(c, 2).px.buffer))) await once(out.stdin, 'drain');
 }
 out.stdin.end();
 const [code] = await closed;

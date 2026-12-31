@@ -15,6 +15,7 @@ import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 
 import { NAME, YearError, lookUp } from './lib/github.mjs';
+import { Comments } from './lib/comments.mjs';
 import { Queue, Store, Turnstile } from './lib/store.mjs';
 import { page } from './lib/pages.mjs';
 import { png } from './lib/png.mjs';
@@ -23,6 +24,7 @@ import { frontPicture, picture } from './public/js/pictures.js';
 import { Canvas } from './public/js/canvas.js';
 import { SIT } from './public/js/catfox.js';
 import { coat } from './public/js/coats.js';
+import { clean, spent } from './public/js/remarks.js';
 import { screens } from './public/js/scenes.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -30,6 +32,7 @@ const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; char
 // The page's files have this in their address: after an update nobody gets new files mixed with kept old ones.
 const VERSION = (() => { const sum = createHash('sha256'); for (const f of ['style.css', ...readdirSync(path.join(PUBLIC, 'js')).sort().map((n) => `js/${n}`)]) sum.update(f).update(readFileSync(path.join(PUBLIC, f))); return `v-${sum.digest('hex').slice(0, 10)}`; })();
 const STATUS = { missing: 404, organization: 404, hidden: 404, invalid: 400, busy: 429, unavailable: 503 };
+const LINK = /https?:|www\.|\b[a-z\d-]+\.(?:com|net|org|io|dev|id|co|me|ru|cn|xyz|info|biz|link|site|online|shop|store|top|gg|ly|app|tech|club|live|vip)\b/i;
 const NEAR = /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i; // this machine and its own networks
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
@@ -47,6 +50,10 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
   // so that a busy day neither uses up the token's hour at GitHub nor slows the machine down
   const gate = new Turnstile({ now }), everyone = new Turnstile({ now, tries: Number(env.NAMES_PER_HOUR) || 400, per: 3600e3 });
   const brush = new Turnstile({ now, tries: 90 }), asking = new Queue({ full: () => new YearError('busy') });
+
+  // comments need a folder that is still there after an update; without one there are none
+  const wall = env.DATA_DIR && env.COMMENTS !== 'off' ? new Comments(env.DATA_DIR, { now }) : null;
+  const pen = new Turnstile({ now, tries: 5 }), ink = new Turnstile({ now, tries: Number(env.COMMENTS_PER_HOUR) || 200, per: 3600e3 });
 
   const noted = new Map();
   /** Who is asking: behind a proxy you trust, set PROXY_HEADER to the header it fills in.
@@ -67,6 +74,26 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
     return store.get(key, () => asking.run(() => lookUp(name, year, { token, fetch: get })));
   }
 
+  /** What someone wrote, kept under the name they looked up. Answers [status, body]. */
+  async function comment(req) {
+    const no = (status, error) => [status, { error }];
+    // only this site's own page can send this: others may not set this type without asking first
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '') || !/^(?:same-origin|none)$/.test(req.headers['sec-fetch-site'] ?? 'none')) return no(403, 'elsewhere');
+    let raw = '';
+    for await (const part of req) { raw += part; if (raw.length > 4000) return no(413, 'long'); }
+    let said;
+    try { said = JSON.parse(raw); } catch { return no(400, 'empty'); }
+    const text = typeof said?.text === 'string' ? clean(said.text) : '', name = typeof said?.user === 'string' ? said.user : '';
+    if (!text) return no(400, 'empty');
+    if (LINK.test(text)) return no(400, 'link');
+    const { user } = await yearOf(name, req); // a person who is on GitHub, spelled as there
+    if (spent(wall.all(), user)) return no(409, 'enough'); // nothing is waited for from here on, so two at once can't both pass
+    if (wall.all().slice(0, 30).some((c) => c.user === user && c.text === text)) return no(409, 'again');
+    if (!free(pen, req) || !ink.allow('all')) return no(429, 'busy');
+    return [201, { comment: wall.add({ user, text }), total: wallOf().length }];
+  }
+  const wallOf = () => wall.all().filter((c) => !hidden.has(c.user.toLowerCase()));
+
   /** The address people use, for links in previews. SITE wins over what the request says. */
   const originOf = (req) => env.SITE?.replace(/\/+$/, '') || `${req.headers['x-forwarded-proto']?.split(',')[0] ?? 'http'}://${req.headers.host}${rootOf(req)}`;
 
@@ -81,7 +108,6 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
     };
     const KEEP = 'public, max-age=300, s-maxage=21600, stale-while-revalidate=86400';
     try {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Only GET here.');
       const url = new URL(req.url, 'http://x');
       let where;
       try { where = decodeURIComponent(url.pathname); } catch { return send(400, 'text/plain', 'That address is broken.'); }
@@ -89,7 +115,15 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
       if (root && (where === root || where.startsWith(`${root}/`))) where = where.slice(root.length) || '/'; // a proxy may take the path off or leave it on
       const asOf = /^\/_\/(v-[0-9a-f]{10})\//.exec(where)?.[1];
       if (asOf) where = `/_/${where.slice(asOf.length + 4)}`;
-      const make = (o) => page({ year, origin: originOf(req), root, base: `${root}/_/${VERSION}`, sample: { user: sample }, ...o });
+      if (wall && where === '/_/comments.json') {
+        if (req.method === 'POST') {
+          const [status, body] = await comment(req).catch((err) => { log(err); return [STATUS[err.code] ?? 503, { error: err instanceof YearError ? err.code : 'unavailable' }]; });
+          return send(status, TYPES['.json'], JSON.stringify(body));
+        }
+        if (req.method === 'GET') { const all = wallOf(); return send(200, TYPES['.json'], JSON.stringify({ total: all.length, comments: all.slice(0, 200) })); }
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Only GET here.');
+      const make = (o) => page({ comments: !!wall, year, origin: originOf(req), root, base: `${root}/_/${VERSION}`, sample: { user: sample }, ...o });
 
       if (where === '/_/health') return send(200, TYPES['.json'], JSON.stringify({ ok: true, lookups: !!token }));
       if (where === '/') return send(200, 'text/html; charset=utf-8', make(), 'public, max-age=300');

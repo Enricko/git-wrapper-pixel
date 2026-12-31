@@ -3,15 +3,18 @@
 html, body { margin: 0; height: 100%; background: #120b2b; overflow: hidden; overscroll-behavior: none; }
 body { position: fixed; inset: 0; font: 16px/1.4 system-ui, sans-serif; color: #fff; -webkit-text-size-adjust: 100%; }
 #view { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; touch-action: manipulation; }
+#fine { position: absolute; display: block; pointer-events: none; }
+#fine[hidden] { display: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
-#ui button, #ui a, #ui input {
+#ui button, #ui a, #ui input, #ui textarea {
   position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; opacity: 0;
   font-size: 16px; pointer-events: auto; cursor: pointer; appearance: none; -webkit-appearance: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-#ui input { cursor: text; }
-#ui button, #ui a, #ui input { z-index: 1; }
+#ui input, #ui textarea { cursor: text; resize: none; overflow: hidden; }
+#ui button, #ui a, #ui input, #ui textarea { z-index: 1; }
 #ui #cat { z-index: 0; } /* it walks about, behind the other controls */
 #ui label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #ui [hidden] { display: none; }
+#wall[hidden] { display: none; }
 .quiet { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 noscript p { position: relative; max-width: 40ch; margin: 20vh auto; padding: 0 20px; }

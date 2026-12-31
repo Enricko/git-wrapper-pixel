@@ -10,7 +10,7 @@ import { count, many } from './facts.js';
 import { photo, screens, sitting } from './scenes.js';
 
 export const SIZES = { // pixels drawn, and how many times each one is enlarged
-  story: { w: 180, h: 320, scale: 6, top: 42, bottom: 58 }, // 1080 x 1920, clear of the app's own buttons
+  story: { w: 180, h: 320, scale: 6, top: 42, bottom: 58, card: 31 }, // 1080 x 1920, clear of the app's own buttons; the card reaches lower, for the whole photo
   wide: { w: 480, h: 270, scale: 4, top: 19, bottom: 26 },  // 1920 x 1080
   post: { w: 180, h: 225, scale: 6, top: 5, bottom: 19 },   // 1080 x 1350
   link: { w: 240, h: 126, scale: 5 },                       // 1200 x 630
@@ -22,13 +22,15 @@ export const stage = (f, w, h, top, bottom, still = false, look = f.user) => ({ 
 /** Where it comes from, in the bottom right corner. */
 export const credit = (c, site) => c.otext(c.w - 4, c.h - 11, fit(site || 'Pixel Year', c.w - 10), '#fff3c4', '#1a1233', BODY, 1);
 
+const foot = (size, id) => (id === 'card' && size.card) || size.bottom;
+
 /** One picture. id is the screen it shows; the card when left out. site is the address in the corner. */
 export function picture(f, kind, id = 'card', site = '', look = f.user) {
   const size = SIZES[kind];
   if (kind === 'link') return { canvas: linkCard(f, size, coat(look), site), scale: size.scale };
   const all = screens(f), one = all.find((x) => x.id === id) ?? all.at(-1);
   const c = new Canvas(size.w, size.h);
-  one.make(stage(f, size.w, size.h, size.top, size.bottom, true, look))(c, 99);
+  one.make(stage(f, size.w, size.h, size.top, foot(size, one.id), true, look))(c, 99);
   credit(c, site);
   return { canvas: c, scale: size.scale };
 }
@@ -37,12 +39,13 @@ export function picture(f, kind, id = 'card', site = '', look = f.user) {
 const SECS = { cover: 6, days: 6, month: 6, streak: 6, day: 6, hours: 4.5, languages: 4.5, repo: 4.5, shelf: 4.5, card: 9, quiet: 9 }, TURN = 0.3;
 /** The whole story as a film: how long it is, its music, and paint(c, t) for any moment, one after the other. */
 export function film(f, kind, site = '', look = f.user) {
-  const { w, h, scale, top, bottom } = SIZES[kind], parts = screens(f).map(({ id, make }) => ({ id, make, secs: SECS[id] ?? 4.5 })), last = new Canvas(w, h), s = () => stage(f, w, h, top, bottom, false, look);
+  const size = SIZES[kind], { w, h, scale, top } = size, parts = screens(f).map(({ id, make }) => ({ id, make, secs: SECS[id] ?? 4.5 })), last = new Canvas(w, h), s = (id) => stage(f, w, h, top, foot(size, id), false, look);
   let at = -1, from = 0, paint = null;
   return {
     w, h, scale, secs: parts.reduce((n, p) => n + p.secs, 0), music: parts.map(({ id, secs }) => [id, secs, cues(id, f)]),
     paint(c, t) {
-      while (at < 0 || (at < parts.length - 1 && t >= from + parts[at].secs - 1e-6)) { if (at >= 0) { from += parts[at].secs; last.copy(c); } at++; paint = parts[at].make(s()); }
+      c.fine = null;
+      while (at < 0 || (at < parts.length - 1 && t >= from + parts[at].secs - 1e-6)) { if (at >= 0) { from += parts[at].secs; last.copy(c); } at++; paint = parts[at].make(s(parts[at].id)); }
       paint(c, t - from);
       credit(c, site);
       if (at > 0 && t - from < TURN) c.dissolve(last, (t - from) / TURN);
@@ -57,12 +60,13 @@ function linkCard(f, { w, h }, own, site) {
   volcano(c, 34, h - 8, 62, { light: '#c0708f', main: '#8f4f86', shade: '#653a74', dark: '#452a60', haze: '#a85a86' });
   ridge(c, h - 2, { rise: 12, wave: 50, seed: 3, color: '#4d3568', edge: '#8f5a8f' });
   fireworks(c, 41.3, { x: 0, w: 60, y: 0, h: 60, every: 1.2, seed: 4, size: 0.8 });
+  const side = Math.min(96, h - 39); // the photo stands on the lower edge, whole
   if (f.face) {
-    c.rect(0, 36, 98, h - 36, ink).rect(0, 37, 97, h - 37, '#ffd98a').rect(0, 38, 96, h - 38, ink);
-    photo(c, 0, 39, f.face, h - 39);
-    sitting(c, 56, 37, own.small, 0);
+    c.rect(0, 36, side + 2, h - 36, ink).rect(0, 37, side + 1, h - 37, '#ffd98a').rect(0, 38, side, h - 38, ink);
+    photo(c, 0, 39, f.face, side);
+    sitting(c, side * 0.58, 37, own.small, 0);
   } else c.sprite(2, h - 96, PORTRAIT, { ...own.portrait, '.': undefined });
-  const x = 104, room = w - x - 6;
+  const x = f.face ? side + 8 : 104, room = w - x - 6;
   c.rrect(x - 6, 7, w - x + 2, h - 14, ink, 3).rrect(x - 5, 8, w - x, h - 16, '#ffd98a', 3).rrect(x - 4, 9, w - x - 2, h - 18, '#241a4f', 2);
   const mid = x - 4 + (w - x - 2) / 2;
   const nf = width(f.user, BIG) <= room - 4 ? BIG : BODY;

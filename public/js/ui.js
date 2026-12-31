@@ -5,7 +5,9 @@
 import { BIG, BODY, HUGE, Canvas, fit, mix, width, wrap } from './canvas.js';
 import { home as roof, walking } from './scenes.js';
 import { SKIES, ridge, sky, starfield, twinkle, joglo } from './scenery.js';
+import { lay } from './fine.js';
 import { STAR, SUPPORT } from './links.js';
+import { EACH, MOST, ago, broken, clean } from './remarks.js';
 
 const INK = '#1a1233', PLUM = '#3a2a6e';
 const GOLD = ['#fff6d0', '#ffc94d', '#f08a3c'], ICE = ['#ffffff', '#bdeef0', '#5fb9cf'];
@@ -38,6 +40,9 @@ const ICONS = {
   coffee: ['..X..X...', '...X..X..', '.........', 'XXXXXXX..', 'XXXXXXXXX', 'XXXXXXX.X', 'XXXXXXXXX', 'XXXXXXX..', '.XXXXX...'],
   saweria: ['.XX...XX.', 'XXXX.XXXX', 'XXXXXXXXX', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '...XXX...', '....X....'],
   star: ['....X....', '....X....', '...XXX...', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '..XXXXX..', '.XXX.XXX.', '.X.....X.'],
+  share: ['......XX.', '......XX.', '...XX....', '.XX......', '.XX......', '...XX....', '......XX.', '......XX.'],
+  talk: ['.XXXXXXX.', 'XXXXXXXXX', 'XX.X.X.XX', 'XXXXXXXXX', '.XXXXXXX.', '..XX.....', '..X......'],
+  more: ['XX.XX.XX', 'XX.XX.XX'],
   tall: ['XXXXXX', 'X....X', 'X....X', 'X....X', 'X....X', 'X....X', 'X....X', 'X....X', 'XXXXXX'],
   wide: ['XXXXXXXXXXX', 'X.........X', 'X.........X', 'X.........X', 'X.........X', 'X.........X', 'XXXXXXXXXXX'],
 };
@@ -147,30 +152,96 @@ export function waitScreen(s, name) {
 // ----------------------------------------------------------------- the story ---
 /** The address in the corner needs a line of its own where the buttons reach that far. */
 const low = (w) => (w < 410 ? 10 : 0);
-/** On a tall phone the star has a row of its own; elsewhere it joins one, as an icon where words don't fit. */
-const roomy = (h) => h >= 330, star = (text) => ({ id: STAR.id, label: STAR.label, icon: 'star', text });
+const star = (label = STAR.label) => ({ id: STAR.id, label, icon: 'star', text: true });
 /** How much of each screen the controls keep for themselves. */
 export function insets(w, h, last) {
   const wide = w > h;
-  if (last) return { top: wide ? 14 : 13, bottom: wide ? 65 : roomy(h) ? 127 : 108 };
+  if (last) return { top: wide ? 14 : 13, bottom: wide ? 65 : 108 };
   return { top: wide ? 19 : 21, bottom: wide ? 26 + low(w) : 44 };
 }
 
-export function storyLayout(w, h, last, { sound = true } = {}) {
+export function storyLayout(w, h, last, { sound = true, comments = null } = {}) {
   const cx = w / 2, wide = w > h;
   if (last) {
-    const act = [{ id: 'get', label: 'Download', icon: 'save', text: true, main: true }, { id: 'share', label: 'Share' }], icons = PLACES.map(({ id, label }) => ({ id, label, icon: id }));
+    const act = [{ id: 'get', label: 'Download', icon: 'save', text: true, main: true }, { id: 'share', label: 'Share', icon: 'share', text: true }];
+    // comments is how many there are; null where the site keeps none
+    const talk = comments === null ? [] : [{ id: 'talk', label: comments ? `Comments ${comments > 999 ? '999+' : comments}` : 'Comments', icon: 'talk', text: true }];
     const more = [{ id: 'again', label: 'Replay' }, { id: 'new', label: 'New name' }, sound && { id: 'sound', icon: 'loud' }].filter(Boolean);
-    if (wide) return [...row([...act, ...icons, ...(w < 420 ? [star(false)] : [])], cx, h - 58, 20, { min: 40, max: w - 10 }), ...beside(row(more, cx, h - 31, 16, { min: 50 }), support(cx, h - 31, 16, w, w < 420 ? [] : [star(true)]), cx)];
+    if (wide) return [...row([...act, ...talk, ...(w < 420 ? [star()] : [])], cx, h - 58, 20, { min: 60, max: w - 10 }), ...beside(row(more, cx, h - 31, 16, { min: 50 }), support(cx, h - 31, 16, w, w < 420 ? [] : [star()]), cx)];
     const max = Math.min(w - 10, 200);
-    const up = roomy(h) ? 20 : 0;
-    return [...row(act, cx, h - 103 - up, 21, { min: Math.floor((max - 4) / 2), max }), ...row(icons, cx, h - 77 - up, 20, { max }), ...row(more, cx, h - 52 - up, 16, { min: 60, max }), ...(up ? row([star(true)], cx, h - 51, 16) : []), ...support(cx, h - 31, 16, w, up ? [] : [star(false)])];
+    return [...row(act, cx, h - 103, 21, { min: Math.floor((max - 4) / 2), max }), ...row([...talk, star(talk.length ? 'Star' : STAR.label)], cx, h - 77, 20, { max }), ...row(more, cx, h - 52, 16, { min: 60, max }), ...support(cx, h - 31, 16, w)];
   }
   const y = h - (wide ? 21 + low(w) : 37), bh = wide ? 16 : 20;
   return row([{ id: 'prev', icon: 'back', label: 'Previous screen' }, { id: 'pause', icon: 'pause', label: 'Pause' }, { id: 'get', icon: 'save', label: 'Download this screen or the video' }, { id: 'next', icon: 'next', label: 'Next screen' }], cx, y, bh);
 }
-/** Where a year can be shared, in the order of the buttons. */
-export const PLACES = [{ id: 'x', label: 'Share on X' }, { id: 'instagram', label: 'Share on Instagram' }, { id: 'facebook', label: 'Share on Facebook' }, { id: 'whatsapp', label: 'Share on WhatsApp' }, { id: 'linkedin', label: 'Share on LinkedIn' }, { id: 'copy', label: 'Copy the link' }];
+/** Where a year can be shared, in the order of the menu: what the button says, and what it does. */
+export const PLACES = [
+  { id: 'x', label: 'X / Twitter', say: 'Share on X' }, { id: 'instagram', label: 'Instagram', say: 'Share on Instagram' }, { id: 'facebook', label: 'Facebook', say: 'Share on Facebook' },
+  { id: 'whatsapp', label: 'WhatsApp', say: 'Share on WhatsApp' }, { id: 'linkedin', label: 'LinkedIn', say: 'Share on LinkedIn' }, { id: 'copy', label: 'Copy link', say: 'Copy the link' },
+];
+/** The menu above the Share button. more: whether this device can share to its own apps. */
+export function menuLayout(w, h, [sx, sy, sw], { more = false } = {}) {
+  const list = [...PLACES, ...(more ? [{ id: 'more', label: 'Other apps', say: 'Share with another app' }] : [])], W = Math.min(192, w - 6), col = Math.floor((W - 16) / 2), H = Math.ceil(list.length / 2) * 23 + 9;
+  const x = Math.max(3, Math.min(w - W - 3, Math.round(sx + sw / 2 - W / 2))), y = sy - H - 8;
+  return { box: [x, y, W, H], tip: Math.round(sx + sw / 2), items: list.map((p, i) => ({ ...p, icon: p.id, text: true, pop: true, box: [x + 6 + (i % 2) * (col + 4), y + 6 + Math.floor(i / 2) * 23, i % 2 || i < list.length - 1 ? col : W - 12, 18] })) };
+}
+export function menuScreen(c, { box: [x, y, w, h], tip }) {
+  c.rrect(x - 2, y - 2, w + 4, h + 5, INK, 3);
+  for (let i = 0; i < 6; i++) c.rect(tip - 6 + i, y + h + 2 + i, 12 - i * 2, 1, INK);
+  c.rrect(x - 1, y - 1, w + 2, h + 2, '#ffd98a', 3).rrect(x, y, w, h, '#2b1f5c', 2);
+  for (let i = 0; i < 4; i++) c.rect(tip - 4 + i, y + h + i, 8 - i * 2, 1, '#2b1f5c');
+}
+
+// -------------------------------------------------------------- the comments ---
+const LINE = 10;
+/** Where everything is in the comments box: the part to write in, and the list. */
+export function wallLayout(w, h, { pages = 1, full = false } = {}) {
+  const wide = w > h, W = wide ? Math.min(344, w - 8) : Math.min(188, w - 8), H = wide ? 190 : Math.min(338, h - 10), x = Math.round((w - W) / 2), y = Math.round((h - H) / 2);
+  const lx = x + 10, lw = wide ? 138 : W - 20, rows = wide ? 7 : 3, fy = y + 36, fh = rows * LINE + 7, under = fy + fh + 5;
+  const rx = wide ? lx + lw + 14 : lx, rw = x + W - 10 - rx, foot = y + H - 24, ry = wide ? y + 12 : under + 28;
+  const turn = pages > 1 ? [{ id: 'newer', icon: 'back', label: 'Newer comments', box: [rx, foot, 18, 16] }, { id: 'older', icon: 'next', label: 'Older comments', box: [wide ? rx + rw - 18 : rx + 58, foot, 18, 16] }] : [];
+  return {
+    box: [x, y, W, H], title: [lx, y + 9], as: [lx, y + 22, lw], field: [lx, fy, lw, fh], rows, count: [lx + 1, under + 5], wide,
+    list: [rx, ry, rw, foot - 6 - ry], split: wide ? [rx - 7, y + 10, 1, H - 20] : [lx, ry - 5, lw, 1], page: [wide ? rx + rw / 2 : rx + 38, foot + 4],
+    items: [...(full ? [] : [{ id: 'post', label: 'Post', main: true, box: [lx + lw - 52, under, 52, 18] }]), ...turn, { id: 'close', label: 'Close', box: wide ? [lx, foot, lw, 16] : [lx + lw - 62, foot, 62, 16] }],
+  };
+}
+/** The comments on pages that fit the list: [{user, when, lines, high}] on each. */
+export function pagesOf(comments, [, , w, h], now = Date.now()) {
+  const pages = [[]];
+  let left = h;
+  for (const one of comments) {
+    const lines = broken(one.text, w).map((l) => l.text).slice(0, Math.max(1, Math.floor((h - 11) / LINE))), high = 11 + lines.length * LINE + 7;
+    if (high - 7 > left && pages.at(-1).length) { pages.push([]); left = h; }
+    pages.at(-1).push({ user: one.user, when: ago(one.at, now), lines, high }); left -= high;
+  }
+  return pages;
+}
+/** user writes; text is what is in the field, with the caret at a place in it (null when it is not there). */
+export function wallScreen(c, L, { user, text = '', caret = null, blink = true, pages = [[]], page = 0, total = 0, state = '', busy = false, full = false }) {
+  const [x, y, w, h] = L.box, [fx, fy, fw, fh] = L.field, [rx, ry, rw] = L.list;
+  c.rrect(x - 2, y - 2, w + 4, h + 5, INK, 3).rrect(x - 1, y - 1, w + 2, h + 2, '#ffd98a', 3).rrect(x, y, w, h, '#2b1f5c', 2).rect(...L.split, '#4a3a86');
+  c.text(...L.title, 'Comments', '#fff6d0'); if (total) c.text(L.title[0] + width('Comments') + 6, L.title[1], String(total), '#b8a8e8');
+  c.text(L.as[0], L.as[1], 'as', '#b8a8e8'); c.text(L.as[0] + 14, L.as[1], fit(user, L.as[2] - 14), '#8fe3e8');
+  // the field, with the lines around the caret when there are more than fit
+  c.rrect(fx - 2, fy - 2, fw + 4, fh + 4, caret !== null ? '#ffe9a8' : INK, 1).rrect(fx - 1, fy - 1, fw + 2, fh + 2, INK, 1).rect(fx, fy, fw, fh, '#fbf4e6').rect(fx, fy, fw, 1, '#cdbfae');
+  const lines = broken(text, fw - 11), on = caret === null ? lines.length - 1 : lines.findLastIndex((l) => l.from <= caret), from = Math.max(0, Math.min(lines.length - L.rows, on - 1));
+  lines.slice(from, from + L.rows).forEach((l, i) => c.text(fx + 5, fy + 4 + i * LINE, l.text, INK));
+  if (full) wrap(`This name has written its ${EACH} comments. Thank you!`, fw - 11).forEach((l, i) => c.text(fx + 5, fy + 4 + i * LINE, l, '#7a6a98'));
+  else if (!text && caret === null) c.text(fx + 5, fy + 4, fit('Write something nice', fw - 10), '#a08fb8');
+  if (caret !== null && blink) { const l = lines[on]; c.rect(fx + 5 + (l && caret > l.from ? Math.min(fw - 9, width(text.slice(l.from, caret)) + 1) : -1), fy + 3 + Math.max(0, on - from) * LINE, 1, 9, '#c64d88'); }
+  if (!full) c.text(...L.count, busy ? 'Posting...' : `${clean(text).length}/${MOST}`, '#b8a8e8');
+  if (state) wrap(state, rw).forEach((l, i) => c.text(rx, ry + i * LINE, l, '#b8a8e8'));
+  let at = ry;
+  for (const one of pages[page] ?? []) {
+    const wd = width(one.when);
+    c.text(rx, at, fit(one.user, rw - wd - 8), '#8fe3e8'); c.text(rx + rw - wd, at, one.when, '#8a78c8');
+    one.lines.forEach((l, i) => c.text(rx, at + 11 + i * LINE, l, '#ffffff'));
+    at += one.high;
+  }
+  if (pages.length > 1) c.ctext(...L.page, `${page + 1}/${pages.length}`, '#b8a8e8');
+}
+
 /** Two rows as one, still in the middle. */
 function beside(a, b, cx) {
   const w = (r) => r.at(-1).box[0] + r.at(-1).box[2] - r[0].box[0], all = w(a) + 8 + w(b), x = Math.round(cx - all / 2);
@@ -195,13 +266,14 @@ export function sheetLayout(w, h, { busy = false, video = true } = {}) {
 }
 
 /** The box itself: small is the picture to show in it. */
-export function sheetScreen(c, L, { small, part, count: n, busy = null, note = '' }) {
+export function sheetScreen(c, L, { small, big = null, part, count: n, busy = null, note = '' }) {
   const [x, y, w, h] = L.box, [vx, vy, vw, vh] = L.view;
   c.rrect(x - 2, y - 2, w + 4, h + 5, INK, 3).rrect(x - 1, y - 1, w + 2, h + 2, '#ffd98a', 3).rrect(x, y, w, h, '#2b1f5c', 2);
   c.ctext(L.title[0], L.title[1], busy ? 'Making the video' : 'Download', '#fff6d0');
   c.rect(vx, vy, vw, vh, '#1a1240');
   const px = Math.round(vx + (vw - small.w) / 2), py = Math.round(vy + (vh - small.h) / 2);
-  c.rect(px - 1, py - 1, small.w + 2, small.h + 2, INK).paste(small, px, py);
+  c.rect(px - 1, py - 1, small.w + 2, small.h + 2, INK);
+  if (big) lay(c, px, py, small.w, small.h, big); else c.paste(small, px, py);
   if (busy) {
     const [bx, by, bw] = L.bar;
     c.ctext(bx + bw / 2, by - 14, `${Math.floor(busy.done * 100)}%`, '#ffffff');
