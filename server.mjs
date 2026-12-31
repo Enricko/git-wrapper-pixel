@@ -107,18 +107,18 @@ export function site(env = process.env, { fetch: get, now = Date.now } = {}) {
       }
       if (where.startsWith('/_/')) {
         const name = where.slice(3);
-        if (!/^(?:js\/[a-z]+\.js|style\.css)$/.test(name)) return send(404, 'text/plain', 'Nothing here.');
+        if (!/^(?:js\/[a-z\d]+\.js|style\.css)$/.test(name)) return send(404, 'text/plain', 'Nothing here.');
         if (!files.has(name)) files.set(name, await readFile(path.join(PUBLIC, name)));
         return send(200, TYPES[path.extname(name)], files.get(name), asOf === VERSION ? 'public, max-age=31536000, immutable' : 'no-cache');
       }
 
-      const shot = /^\/([^/]+)\/(story|post|link)\.png$/.exec(where);
+      const shot = /^\/([^/]+)\/(story|wide|post|link)\.png$/.exec(where);
       if (shot) {
         const [, name, kind] = shot, f = facts(await yearOf(name, req)), want = url.searchParams.get('screen') ?? 'card';
         const id = screens(f).some((x) => x.id === want) ? want : 'card', at = originOf(req).replace(/^https?:\/\//, '');
         const key = `${f.user}/${kind}/${id}/${at}`.toLowerCase();
         if (!pictures.peek(key) && !free(brush, req)) throw new YearError('busy');
-        const body = await pictures.get(key, async () => { const p = picture(f, kind, id, `${at}/${f.user}`); return png(p.canvas, p.scale); });
+        const body = await pictures.get(key, async () => { const p = picture(f, kind, id, at); return png(p.canvas, p.scale); });
         return send(200, 'image/png', body, KEEP);
       }
 

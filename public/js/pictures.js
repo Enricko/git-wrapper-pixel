@@ -1,14 +1,17 @@
-// The pictures people share: a story, a post and the preview a link shows.
+// The pictures people share, upright, wide or as a post, the preview a link
+// shows, and the whole story as a film.
 
 import { BIG, BODY, Canvas, HUGE, capHeight, fit, width } from './canvas.js';
 import { PORTRAIT } from './portrait.js';
 import { SKIES, fireworks, ridge, sky, starfield, twinkle, volcano } from './scenery.js';
 import { coat } from './coats.js';
+import { cues } from './cues.js';
 import { count, many } from './facts.js';
 import { photo, screens, sitting } from './scenes.js';
 
 export const SIZES = { // pixels drawn, and how many times each one is enlarged
   story: { w: 180, h: 320, scale: 6, top: 42, bottom: 58 }, // 1080 x 1920, clear of the app's own buttons
+  wide: { w: 480, h: 270, scale: 4, top: 19, bottom: 26 },  // 1920 x 1080
   post: { w: 180, h: 225, scale: 6, top: 5, bottom: 19 },   // 1080 x 1350
   link: { w: 240, h: 126, scale: 5 },                       // 1200 x 630
 };
@@ -16,20 +19,38 @@ export const SIZES = { // pixels drawn, and how many times each one is enlarged
 /** look is the cat and fox someone has on screen; without one it goes by the name. */
 export const stage = (f, w, h, top, bottom, still = false, look = f.user) => ({ w, h, top, bottom, f, coat: coat(look), still });
 
-/** One picture. id is the screen it shows; the card when left out. */
+/** Where it comes from, in the bottom right corner. */
+export const credit = (c, site) => c.otext(c.w - 4, c.h - 11, fit(site || 'Pixel Year', c.w - 10), '#fff3c4', '#1a1233', BODY, 1);
+
+/** One picture. id is the screen it shows; the card when left out. site is the address in the corner. */
 export function picture(f, kind, id = 'card', site = '', look = f.user) {
   const size = SIZES[kind];
-  if (kind === 'link') return { canvas: linkCard(f, size, coat(look)), scale: size.scale };
+  if (kind === 'link') return { canvas: linkCard(f, size, coat(look), site), scale: size.scale };
   const all = screens(f), one = all.find((x) => x.id === id) ?? all.at(-1);
   const c = new Canvas(size.w, size.h);
   one.make(stage(f, size.w, size.h, size.top, size.bottom, true, look))(c, 99);
-  const line = site ? fit(site, size.w - 12) : 'Pixel Year';
-  const x = one.id === 'days' ? Math.min(size.w / 2, 114 - width(line, BODY) / 2) : size.w / 2; // the cat walks on the right there
-  c.otext(x, kind === 'story' ? size.h - 50 : size.h - 13, line, '#fff3c4', '#1a1233', BODY, 0.5);
+  credit(c, site);
   return { canvas: c, scale: size.scale };
 }
 
-function linkCard(f, { w, h }, own) {
+// whole bars of the music (1.5 seconds each), so every screen changes on the beat, and under a minute in all
+const SECS = { cover: 6, days: 6, month: 6, streak: 6, day: 6, hours: 4.5, languages: 4.5, repo: 4.5, shelf: 4.5, card: 9, quiet: 9 }, TURN = 0.3;
+/** The whole story as a film: how long it is, its music, and paint(c, t) for any moment, one after the other. */
+export function film(f, kind, site = '', look = f.user) {
+  const { w, h, scale, top, bottom } = SIZES[kind], parts = screens(f).map(({ id, make }) => ({ id, make, secs: SECS[id] ?? 4.5 })), last = new Canvas(w, h), s = () => stage(f, w, h, top, bottom, false, look);
+  let at = -1, from = 0, paint = null;
+  return {
+    w, h, scale, secs: parts.reduce((n, p) => n + p.secs, 0), music: parts.map(({ id, secs }) => [id, secs, cues(id, f)]),
+    paint(c, t) {
+      while (at < 0 || (at < parts.length - 1 && t >= from + parts[at].secs - 1e-6)) { if (at >= 0) { from += parts[at].secs; last.copy(c); } at++; paint = parts[at].make(s()); }
+      paint(c, t - from);
+      credit(c, site);
+      if (at > 0 && t - from < TURN) c.dissolve(last, (t - from) / TURN);
+    },
+  };
+}
+
+function linkCard(f, { w, h }, own, site) {
   const c = new Canvas(w, h), ink = '#1a1233';
   sky(c, SKIES.dusk, h);
   twinkle(c, starfield(w, 60, 5, 170).filter((s) => s.x < 100), 0, '#ffe9d6', '#a07fc0');
@@ -58,6 +79,7 @@ function linkCard(f, { w, h }, own) {
   } else {
     c.title(mid, y + 8, 'A quiet', ['#fff6d0', '#ffc94d', '#f08a3c'], { font: BIG, edge: ink }); c.title(mid, y + 28, String(f.year), ['#fff6d0', '#ffc94d', '#f08a3c'], { font: BIG, edge: ink });
   }
+  credit(c, site);
   return c;
 }
 

@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { coat, pick, roll } from '../public/js/coats.js';
+import { coat, pick, roll, words } from '../public/js/coats.js';
+import { FACES, HATS, NECKS, PATTERNS, dress } from '../public/js/catfox.js';
 import { facts, levels, sentence } from '../public/js/facts.js';
-import { SIZES, picture, stage } from '../public/js/pictures.js';
-import { screens } from '../public/js/scenes.js';
-import { Canvas } from '../public/js/canvas.js';
-import { insets, homeLayout, measure, storyLayout } from '../public/js/ui.js';
+import { SIZES, film, picture, stage } from '../public/js/pictures.js';
+import { LANTERNS, lanternSpots, screens } from '../public/js/scenes.js';
+import { Canvas, width } from '../public/js/canvas.js';
+import { PLACES, button, homeLayout, homeScreen, insets, measure, sheetLayout, sheetScreen, shrink, storyLayout, toast } from '../public/js/ui.js';
+import { OUTSIDE, STAR, SUPPORT } from '../public/js/links.js';
+import { mp4 } from '../public/js/mp4.js';
 import { hoursOf, lookUp } from '../lib/github.mjs';
 import { Queue, Store, Turnstile } from '../lib/store.mjs';
 import { decode } from '../lib/photo.mjs';
@@ -100,7 +103,7 @@ test('the store asks once, keeps, and forgets', async () => {
 
 test('every name keeps its coat, and Enricko has his own', () => {
   assert.deepEqual(pick('Torvalds'), pick('torvalds'));
-  assert.deepEqual(coat('ENRICKO').name, ['snow', 'grey', 'amber']);
+  assert.deepEqual(coat('ENRICKO').name, ['snow', 'grey', 'amber', 'sleepy', 'plain', 'scarf', 'none']);
   assert.ok(new Set(Array.from({ length: 200 }, (_, i) => pick(`user${i}`).join())).size > 90);
   for (let i = 0; i < 500; i++) assert.notDeepEqual(pick(`user${i}`).slice(0, 2), ['snow', 'grey']);
 });
@@ -108,8 +111,30 @@ test('every name keeps its coat, and Enricko has his own', () => {
 test('a visitor gets any cat and fox, and always another one after a click', () => {
   let look = roll();
   const seen = new Set();
-  for (let i = 0; i < 300; i++) { const next = roll(look); assert.notEqual(next[0], look[0]); assert.notEqual(next[1], look[1]); assert.deepEqual(coat(next).name, next); look = next; seen.add(next.join()); }
+  for (let i = 0; i < 300; i++) { const next = roll(look); assert.notEqual(next[0], look[0]); for (const k of [1, 3, 4, 6]) assert.notEqual(next[k], look[k]); assert.deepEqual(coat(next).name, next); assert.doesNotMatch(words(next), /undefined|none|plain/); look = next; seen.add(next.join()); }
   assert.ok(seen.size > 100);
+});
+
+test('every face, pattern, collar and hat is drawn, in colors that exist', () => {
+  const seen = new Set();
+  for (const face of FACES) for (const pattern of PATTERNS) for (const neck of NECKS) for (const hat of HATS) {
+    const art = dress(face, pattern, neck, hat), { small } = coat(['night', 'red', 'green', face, pattern, neck, hat]);
+    seen.add(art.SIT.join('\n'));
+    for (const rows of [art.SIT, art.SHUT, art.BACK, ...art.WALK, ...art.TAILS, art.SLEEP, art.SLEEP_IN]) {
+      assert.ok(rows.every((r) => r.length === rows[0].length), `${face} ${pattern} ${neck} ${hat}: uneven rows`);
+      for (const ch of new Set(rows.join(''))) assert.ok(ch === '.' || /^#[0-9a-f]{6}$/.test(small[ch]), `${ch} in ${face} ${pattern} ${neck} ${hat}`);
+    }
+  }
+  assert.equal(seen.size, FACES.length * PATTERNS.length * NECKS.length * HATS.length);
+});
+
+test('one lantern for each day of the streak, all of them in sight', () => {
+  for (const [w, h] of [[176, 280], [195, 422], [180, 320], [480, 270], [320, 208]]) for (const n of [2, 45, 71, 200, 365]) {
+    const { top, bottom } = insets(w, h, false), shore = h - bottom - (w > 300 ? 34 : 50), spots = lanternSpots({ w, h, top, bottom }, n, shore);
+    assert.equal(spots.length, n); assert.equal(new Set(spots.map((p) => `${p.x},${p.y}`)).size, n, `${n} at ${w}x${h}: two in one place`);
+    for (const p of spots) { assert.ok(p.x >= 9 && p.x < w - 9 && p.y >= 12 && p.y < shore); assert.ok(!(p.y < top + 80 && Math.abs(p.x - w / 2) < 60), 'behind the words'); }
+    assert.ok(LANTERNS.at(n - 1, n) + 1.5 < 5, 'the last one is up while the screen is there');
+  }
 });
 
 test('photos are read as they are: JPEG and PNG, and nothing else', () => {
@@ -158,7 +183,7 @@ for (const [name, p] of Object.entries(PEOPLE)) test(`every screen draws at ever
     const { top, bottom } = insets(w, h, i === list.length - 1), paint = one.make(stage(f, w, h, top, bottom));
     for (const t of [0, 0.4, 1.3, 2.7, 9]) { const c = new Canvas(w, h); paint(c, t); assert.ok(!c.px.includes(0), `${one.id} leaves a hole at ${w}x${h}, ${t}s`); }
   }
-  for (const kind of Object.keys(SIZES)) for (const { id } of list) { const { canvas, scale } = picture(f, kind, id, 'example.com/x'); assert.deepEqual([canvas.w * scale, canvas.h * scale], { story: [1080, 1920], post: [1080, 1350], link: [1200, 630] }[kind]); assert.ok(!canvas.px.includes(0)); }
+  for (const kind of Object.keys(SIZES)) for (const { id } of list) { const { canvas, scale } = picture(f, kind, id, 'example.com/x'); assert.deepEqual([canvas.w * scale, canvas.h * scale], { story: [1080, 1920], post: [1080, 1350], wide: [1920, 1080], link: [1200, 630] }[kind]); assert.ok(!canvas.px.includes(0)); }
 });
 
 test('the cat and fox can be found and changed on every screen', () => {
@@ -178,20 +203,67 @@ test('the cat and fox can be found and changed on every screen', () => {
 
 test("the page's files are kept for good under this version's address, and only there", async () => {
   const handle = site({}), base = /src="(\/_\/v-[0-9a-f]{10})\/js\/app\.js"/.exec(String((await ask(handle, '/')).body))[1];
-  for (const file of ['/js/app.js', '/js/scenes.js', '/style.css']) { const r = await ask(handle, base + file); assert.equal(r.status, 200); assert.match(r.head['Cache-Control'], /immutable/); }
+  const scripts = readdirSync(new URL('../public/js/', import.meta.url));
+  assert.ok(scripts.length > 15);
+  for (const file of [...scripts.map((n) => `/js/${n}`), '/style.css']) { const r = await ask(handle, base + file); assert.equal(r.status, 200); assert.match(r.head['Cache-Control'], /immutable/); }
   assert.equal((await ask(handle, '/_/js/app.js')).head['Cache-Control'], 'no-cache');
   assert.equal((await ask(handle, '/_/v-0000000000/js/app.js')).head['Cache-Control'], 'no-cache');
   assert.equal((await ask(handle, `${base}/icon.png`)).status, 200);
   for (const odd of ['/js/../server.mjs', '/../../server.mjs', '/js/nothing.js']) assert.ok((await ask(handle, base + odd)).status >= 400, odd);
 });
 
-test('controls stay on the screen and are big enough to tap', () => {
-  for (const [w, h, d] of [[360, 560, 3], [390, 844, 3], [320, 568, 2], [412, 780, 2.625], [768, 1024, 2], [1440, 813, 1], [1920, 1080, 1], [844, 390, 3], [2560, 1300, 1]]) {
-    const m = measure(w, h, d), L = homeLayout(m.w, m.h);
-    const boxes = [L.field.box, L.go.box, L.sample.box, ...storyLayout(m.w, m.h, false).map((b) => b.box), ...storyLayout(m.w, m.h, true).map((b) => b.box)];
-    for (const [x, y, bw, bh] of boxes) assert.ok(x >= 0 && y >= 0 && x + bw <= m.w && y + bh <= m.h && bh * m.css >= 20, `${w}x${h}: ${[x, y, bw, bh]}`);
-    for (const set of [storyLayout(m.w, m.h, true)]) for (const [i, a] of set.entries()) for (const b of set.slice(i + 1)) assert.ok(a.box[0] + a.box[2] <= b.box[0] || b.box[0] + b.box[2] <= a.box[0] || a.box[1] + a.box[3] <= b.box[1] || b.box[1] + b.box[3] <= a.box[1], `${a.id} on ${b.id}`);
+const SCREENS = [[360, 560, 3], [390, 844, 3], [320, 568, 2], [412, 780, 2.625], [768, 1024, 2], [1440, 813, 1], [1920, 1080, 1], [844, 390, 3], [2560, 1300, 1], [1024, 768, 2], [1280, 720, 1]];
+test('controls stay on the screen, clear of each other, big enough to tap, and are drawn', () => {
+  const s = (m) => stage(facts({ year: 2026, ...PEOPLE.photo }), m.w, m.h, 20, 20);
+  for (const [w, h, d] of SCREENS) {
+    const m = measure(w, h, d), L = homeLayout(m.w, m.h), c = new Canvas(m.w, m.h), small = new Canvas(90, 160), tall = sheetLayout(m.w, m.h), busy = sheetLayout(m.w, m.h, { busy: true });
+    const sets = [[L.field, L.go, L.sample, ...L.support], storyLayout(m.w, m.h, false), storyLayout(m.w, m.h, true), tall.items, busy.items];
+    for (const set of sets) {
+      for (const { id, box: [x, y, bw, bh] } of set) assert.ok(x >= 0 && y >= 0 && x + bw <= m.w && y + bh <= m.h && bh * m.css >= 20, `${w}x${h}: ${id} ${[x, y, bw, bh]}`);
+      for (const [i, a] of set.entries()) for (const b of set.slice(i + 1)) assert.ok(a.box[0] + a.box[2] <= b.box[0] || b.box[0] + b.box[2] <= a.box[0] || a.box[1] + a.box[3] <= b.box[1] || b.box[1] + b.box[3] <= a.box[1], `${w}x${h}: ${a.id} on ${b.id}`);
+    }
+    for (const id of [...PLACES.map((p) => p.id), ...OUTSIDE.map((p) => p.id), 'get', 'share', 'again', 'new']) assert.ok(sets[2].some((b) => b.id === id), `${id} is on the last page`);
+    homeScreen(s(m), 2026)(c, 2, L, {}); for (const b of [...sets[1], ...sets[2], ...L.support]) for (const how of [{}, { hot: true }, { focus: true, down: true }]) button(c, b, how);
+    sheetScreen(c, tall, { small, part: 'Longest streak', count: '1 of 10' }); for (const b of tall.items) button(c, b); sheetScreen(c, busy, { small, busy: { done: 0.4 } }); toast(c, 'Picture saved.', 20, 1);
+    for (const b of [...sets[2], ...sets[3], ...L.support].filter((q) => q.text || !q.icon)) assert.ok(width(b.label) <= b.box[2] - (b.text ? 14 : 4), `${w}x${h}: no room for "${b.label}"`);
+    assert.ok(!c.px.includes(0)); const [vx, vy, vw, vh] = tall.view; assert.ok(vw >= 90 && vh >= 80 && vx >= 0 && vy + vh <= m.h);
   }
+});
+
+test('every picture and every moment of the film carries the address in the bottom right corner', () => {
+  const f = facts({ year: 2026, ...PEOPLE.photo }), corner = (c) => { let n = 0; for (let y = c.h - 13; y < c.h; y++) for (let x = Math.floor(c.w * 0.45); x < c.w; x++) if (c.px[y * c.w + x] === 0xffc4f3ff) n++; return n; };
+  for (const kind of Object.keys(SIZES)) for (const { id } of kind === 'link' ? [{ id: 'card' }] : screens(f)) {
+    const one = picture(f, kind, id, 'git-wrapper-2026.lufria.tech').canvas; assert.ok(corner(one) > 120, `${kind} ${id}: ${corner(one)}`);
+  }
+  for (const kind of ['story', 'wide']) {
+    const show = film(f, kind, 'git-wrapper-2026.lufria.tech'), c = new Canvas(show.w, show.h);
+    assert.ok(show.secs > 30 && show.secs < 60); assert.equal(show.music.reduce((n, [, secs]) => n + secs, 0), show.secs);
+    for (let t = 0; t < show.secs; t += 1.7) { show.paint(c, t); assert.ok(!c.px.includes(0)); assert.ok(corner(c) > 120, `${kind} at ${t}: ${corner(c)}`); }
+  }
+});
+
+test('the page has every link of its own as a real link', async () => {
+  const text = String((await ask(site({}), '/')).body);
+  for (const { id, url, label } of OUTSIDE) assert.ok(text.includes(`<a id="${id}" href="${url}" target="_blank" rel="noopener" hidden>${label}</a>`), id);
+  assert.equal(STAR.url, 'https://github.com/Enricko/git-wrapper-pixel');
+});
+
+test('a picture made small keeps its colors', () => {
+  const c = new Canvas(12, 6).rect(0, 0, 12, 6, '#204060').rect(6, 0, 6, 6, '#ffffff'), s = shrink(c, 3);
+  assert.deepEqual([s.w, s.h, s.px[0], s.px[3]], [4, 2, 0xff604020, 0xffffffff]);
+});
+
+test('the MP4 file says where every piece of it is', () => {
+  const piece = (n, k) => new Uint8Array(n).fill(k), video = { kind: 'video', width: 1080, height: 1920, scale: 30000, setup: piece(20, 1), samples: Array.from({ length: 75 }, (_, i) => ({ data: piece(100 + i, 7), key: i % 60 === 0, length: 1000 })) };
+  const audio = { kind: 'audio', codec: 'aac', rate: 48000, scale: 48000, bitrate: 160000, setup: Uint8Array.from([0x11, 0x90]), samples: Array.from({ length: 118 }, () => ({ data: piece(33, 9), key: true, length: 1024 })) };
+  const all = Buffer.concat(mp4([video, audio]).map((x) => Buffer.from(x.buffer, x.byteOffset, x.byteLength)));
+  let at = 0; const top = [];
+  while (at < all.length) { top.push(all.toString('latin1', at + 4, at + 8)); at += all.readUInt32BE(at); }
+  assert.deepEqual(top, ['ftyp', 'moov', 'mdat']); assert.equal(at, all.length);
+  const table = (name, from) => { const i = all.indexOf(name, from) + 8; return { i, list: Array.from({ length: all.readUInt32BE(i) }, (_, k) => all.readUInt32BE(i + 4 + k * 4)) }; };
+  const v = table('stco', 0), a = table('stco', v.i);
+  assert.deepEqual([v.list.length, a.list.length], [3, 3]); assert.ok(v.list.every((o) => all[o] === 7)); assert.ok(a.list.every((o) => all[o] === 9));
+  assert.equal(table('stss', 0).list.join(), '1,61');
 });
 
 const get = async (handle, url, { ip = '9.9.9.9', headers = {} } = {}) => {
